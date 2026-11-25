@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Christmas Celebration 2026 — RSVP | New Hope Indian Church</title>
+    <link rel="icon" type="image/png" href="{{ url_for('favicon') }}" />
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+      :root {
+        font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: #ffffff;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      body {
+        background-color: #c41212;
+        background-image:
+          radial-gradient(circle at 84% 16%, rgba(255, 195, 120, 0.34) 0%, rgba(255, 120, 90, 0.12) 26%, transparent 56%),
+          radial-gradient(circle at 14% 86%, rgba(110, 4, 4, 0.45) 0%, transparent 55%),
+          repeating-linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0.025) 0px,
+            rgba(255, 255, 255, 0.025) 1px,
+            rgba(0, 0, 0, 0.03) 1px,
+            rgba(0, 0, 0, 0.03) 3px
+          ),
+          linear-gradient(180deg, #b51111 0%, #cf1b1b 48%, #c11313 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 2.2rem 1.25rem 3.2rem;
+        position: relative;
+      }
+      #snow-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .rsvp-shell {
+        width: 100%;
+        max-width: 760px;
+        position: relative;
+        z-index: 4;
+      }
+      header {
+        text-align: center;
+        padding: 0.4rem 0.5rem 1.8rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        margin-bottom: 2.1rem;
+      }
+      header h1 {
+        margin: 0;
+        font-size: clamp(1.95rem, 5.2vw, 2.95rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+        text-shadow: 0 2px 14px rgba(95, 0, 0, 0.35);
+      }
+      header .church-name {
+        margin: 0.65rem 0 0;
+        font-size: clamp(1.05rem, 2.6vw, 1.3rem);
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.96);
+        letter-spacing: 0.01em;
+      }
+      header .church-address {
+        margin: 0.35rem 0 0;
+        font-size: 0.96rem;
+        font-weight: 500;
+        color: rgba(255, 240, 240, 0.9);
+      }
+      header .church-address a {
+        color: inherit;
+        text-decoration: none;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.55);
+        padding-bottom: 1px;
+        transition: opacity 0.15s ease, border-color 0.15s ease;
+      }
+      header .church-address a:hover {
+        opacity: 1;
+        border-bottom-color: #ffffff;
+      }
+      .alert {
+        padding: 1rem 1.25rem;
+        border-radius: 1rem;
+        margin-bottom: 1.6rem;
+        font-weight: 600;
+        font-size: 0.98rem;
+        line-height: 1.45;
+        box-shadow: 0 12px 30px rgba(70, 0, 0, 0.25);
+      }
+      .alert.success {
+        background: rgba(255, 255, 255, 0.97);
+        color: #065f46;
+        border: 2px solid #34d399;
+      }
+      .alert.error {
+        background: rgba(255, 255, 255, 0.97);
+        color: #991b1b;
+        border: 2px solid #fca5a5;
+      }
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: 1.9rem;
+      }
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .field-label {
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: #ffffff;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .req {
+        color: #ffd5d5;
+        font-weight: 800;
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.25rem;
+      }
+      @media (min-width: 600px) {
+        .two-col {
+          grid-template-columns: 1fr 1fr;
+          gap: 1.6rem;
+        }
+      }
+      .input-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      input[type="text"],
+      input[type="email"],
+      input[type="tel"],
+      input[type="number"] {
+        width: 100%;
+        padding: 0.92rem 1.35rem;
+        border-radius: 999px;
+        border: 1.5px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.34);
+        color: #ffffff;
+        font-size: 1.04rem;
+        font-family: inherit;
+        font-weight: 500;
+        outline: none;
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+        transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      }
+      input::placeholder {
+        color: rgba(255, 240, 240, 0.72);
+      }
+      input:focus {
+        background: rgba(255, 255, 255, 0.44);
+        border-color: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
+      }
+      /* Prevent white autofill background clash in Chrome/Safari */
+      input:-webkit-autofill,
+      input:-webkit-autofill:hover,
+      input:-webkit-autofill:focus {
+        -webkit-text-fill-color: #ffffff;
+        -webkit-box-shadow: 0 0 0px 1000px rgba(215, 86, 86, 0.95) inset;
+        transition: background-color 5000s ease-in-out 0s;
+      }
+      .sub-label {
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: rgba(255, 245, 245, 0.92);
+        padding-left: 0.35rem;
+      }
+      .attendees-row {
+        max-width: 340px;
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+      }
+      .attendees-row input[type="number"] {
+        flex: 1;
+        min-width: 0;
+        appearance: textfield;
+        -moz-appearance: textfield;
+      }
+      .attendees-row input[type="number"]::-webkit-outer-spin-button,
+      .attendees-row input[type="number"]::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+      .stepper-btn {
+        width: 44px;
+        height: 44px;
+        flex: 0 0 44px;
+        border-radius: 999px;
+        border: 1.5px solid rgba(255, 255, 255, 0.35);
+        background: rgba(0, 0, 0, 0.22);
+        color: #ffffff;
+        font-size: 1.25rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.15s ease, transform 0.1s ease;
+      }
+      .stepper-btn:hover {
+        background: rgba(0, 0, 0, 0.38);
+      }
+      .stepper-btn:active {
+        transform: scale(0.95);
+      }
+      #email-suggestions {
+        display: none;
+        margin-top: 0.2rem;
+        padding-left: 0.25rem;
+        font-size: 0.82rem;
+        color: rgba(255, 245, 245, 0.9);
+      }
+      .submit-row {
+        display: flex;
+        justify-content: center;
+        margin-top: 0.9rem;
+      }
+      button[type="submit"] {
+        min-width: 215px;
+        padding: 0.92rem 2.4rem;
+        border: none;
+        border-radius: 999px;
+        background: #0d0d0d;
+        color: #ffffff;
+        font-size: 1.08rem;
+        font-weight: 700;
+        font-family: inherit;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+        transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      }
+      button[type="submit"]:hover {
+        background: #1a1a1a;
+        transform: translateY(-1px);
+        box-shadow: 0 16px 34px rgba(0, 0, 0, 0.38);
+      }
+      button[type="submit"]:active {
+        transform: translateY(0);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="snow-canvas" aria-hidden="true"></canvas>
+    <main class="rsvp-shell">
+      <header>
+        <h1>Christmas Celebration 2026</h1>
+        <p class="church-name">New Hope Indian Church</p>
+        <p class="church-address">
+          <a
+            href="https://www.google.com/maps/search/?api=1&query=1401+S+Lake+St%2C+Mundelein%2C+IL+60060"
+            target="_blank"
+            rel="noopener"
+            title="Open in Google Maps"
+          >
+            1401 S Lake St, Mundelein, IL 60060
+          </a>
+        </p>
+      </header>
+
+      {% if message %}
+        <div class="alert success" role="status">{{ message }}</div>
+      {% elif error %}
+        <div class="alert error" role="alert">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('christmas_rsvp') }}">
+        <div class="field-group">
+          <span class="field-label">Name <span class="req" aria-hidden="true">*</span></span>
+          <div class="two-col">
+            <div class="input-wrap">
+              <input
+                id="first_name"
+                name="first_name"
+                type="text"
+                autocomplete="given-name"
+                value="{{ form_data.first_name if form_data else '' }}"
+                required
+              />
+              <label for="first_name" class="sub-label">First Name</label>
+            </div>
+            <div class="input-wrap">
+              <input
+                id="last_name"
+                name="last_name"
+                type="text"
+                autocomplete="family-name"
+                value="{{ form_data.last_name if form_data else '' }}"
+              />
+              <label for="last_name" class="sub-label">Last Name</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="field-group">
+            <label for="email" class="field-label">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              value="{{ form_data.email if form_data else '' }}"
+            />
+            <div id="email-suggestions"></div>
+          </div>
+
+          <div class="field-group">
+            <label for="phone" class="field-label">Phone Number <span class="req" aria-hidden="true">*</span></label>
+            <input
+              id="phone"
+              name="phone"
+              type="tel"
+              inputmode="tel"
+              autocomplete="tel"
+              placeholder="(000) 000-0000"
+              maxlength="18"
+              value="{{ form_data.phone if form_data else '' }}"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="attendees" class="field-label">How many people attending including you ? <span class="req" aria-hidden="true">*</span></label>
+          <div class="attendees-row">
+            <input
+              id="attendees"
+              name="attendees"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="50"
+              value="{{ form_data.attendees if form_data and form_data.attendees else '1' }}"
+              required
+            />
+            <button type="button" class="stepper-btn" id="dec-attendees" aria-label="Decrease guest count">−</button>
+            <button type="button" class="stepper-btn" id="inc-attendees" aria-label="Increase guest count">+</button>
+          </div>
+        </div>
+
+        <div class="submit-row">
+          <button type="submit">Submit</button>
+        </div>
+      </form>
+    </main>
+
+    <script>
+      // Attendee stepper controls
+      (function(){
+        const input = document.getElementById('attendees');
+        const dec = document.getElementById('dec-attendees');
+        const inc = document.getElementById('inc-attendees');
+        if (!input || !dec || !inc) return;
+        const clamp = (n) => Math.max(1, Math.min(50, n));
+        dec.addEventListener('click', () => {
+          const cur = parseInt(input.value, 10) || 1;
+          input.value = String(clamp(cur - 1));
+        });
+        inc.addEventListener('click', () => {
+          const cur = parseInt(input.value, 10) || 1;
+          input.value = String(clamp(cur + 1));
+        });
+      })();
+    </script>
+    <script>
+      // Email domain autocomplete suggestions when '@' is typed
+      (function(){
+        const input = document.getElementById('email');
+        const box = document.getElementById('email-suggestions');
+        if (!input || !box) return;
+        const DOMAINS = ['gmail.com','yahoo.com','outlook.com','icloud.com','hotmail.com'];
+        function render(list){
+          if (!list || !list.length) { box.style.display='none'; box.innerHTML=''; return; }
+          box.style.display='block';
+          box.innerHTML = '<span style="margin-right:0.35rem;">Suggestions:</span>' + list.map(v => `<button type="button" data-email="${v}" style="margin:0.15rem 0.25rem 0 0; border:1px solid rgba(255,255,255,0.45); background:rgba(0,0,0,0.28); color:#fff; border-radius:999px; padding:0.18rem 0.55rem; font-weight:600; cursor:pointer; font-size:0.8rem;">${v}</button>`).join('');
+          box.querySelectorAll('button[data-email]').forEach(btn => {
+            btn.addEventListener('click', () => { input.value = btn.getAttribute('data-email') || input.value; box.style.display='none'; });
+          });
+        }
+        input.addEventListener('input', () => {
+          const v = (input.value || '').trim();
+          const at = v.indexOf('@');
+          if (at < 0) return render([]);
+          const local = v.slice(0, at);
+          const domPart = v.slice(at+1).toLowerCase();
+          if (!local) return render([]);
+          const candidates = DOMAINS.filter(d => d.startsWith(domPart)).map(d => `${local}@${d}`);
+          render(candidates);
+        });
+        input.addEventListener('blur', () => { setTimeout(()=>{ box.style.display='none'; }, 200); });
+      })();
+    </script>
+    <script>
+      // Auto-format US phone numbers as the user types
+      (function(){
+        const el = document.getElementById('phone');
+        const form = document.querySelector('form');
+        if (!el) return;
+        const digitsOnly = (s) => (s || '').replace(/\D+/g, '');
+        function formatUS(d){
+          if (!d) return '';
+          let cc = '';
+          if (d.length > 10 && d[0] === '1') { cc = '+1 '; d = d.slice(1); }
+          d = d.slice(0, 10);
+          if (d.length <= 3) return cc + d;
+          if (d.length <= 6) return `${cc}(${d.slice(0,3)}) ${d.slice(3)}`;
+          return `${cc}(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`;
+        }
+        function applyFormat(){
+          setTimeout(() => {
+            const d = digitsOnly(el.value);
+            if (d) el.value = formatUS(d);
+          }, 0);
+        }
+        el.addEventListener('input', applyFormat, { passive: true });
+        el.addEventListener('change', applyFormat, { passive: true });
+        el.addEventListener('keyup', applyFormat, { passive: true });
+        el.addEventListener('paste', applyFormat);
+        el.addEventListener('blur', applyFormat);
+        if (form) form.addEventListener('submit', applyFormat);
+      })();
+    </script>
+    <script>
+      // Gentle falling snowflakes overlay; respects prefers-reduced-motion
+      (function(){
+        const canvas = document.getElementById('snow-canvas');
+        if (!canvas) return;
+        const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReduced) { canvas.style.display = 'none'; return; }
+
+        const ctx = canvas.getContext('2d');
+        const scale = window.devicePixelRatio || 1;
+        let width = canvas.width = Math.floor(window.innerWidth * scale);
+        let height = canvas.height = Math.floor(window.innerHeight * scale);
+
+        const flakes = [];
+        const targetCount = Math.min(180, Math.max(70, Math.floor((window.innerWidth * window.innerHeight) / 13000)));
+        function spawnFlake(initial) {
+          return {
+            x: Math.random() * width,
+            y: initial ? Math.random() * height : -10 * scale,
+            r: (1.0 + Math.random() * 2.5) * scale,
+            vy: (0.45 + Math.random() * 1.15) * scale,
+            vx: (-0.35 + Math.random() * 0.7) * scale,
+            sway: Math.random() * 2 * Math.PI,
+            swaySpeed: 0.004 + Math.random() * 0.009,
+            alpha: 0.5 + Math.random() * 0.45,
+          };
+        }
+        for (let i = 0; i < targetCount; i++) flakes.push(spawnFlake(true));
+
+        let lastTs = 0;
+        function step(ts) {
+          const dt = Math.min(32, ts - lastTs || 16);
+          lastTs = ts;
+          ctx.clearRect(0, 0, width, height);
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+          for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            f.sway += f.swaySpeed * dt;
+            f.y += f.vy * (dt / 16);
+            f.x += (f.vx + Math.sin(f.sway) * 0.6 * scale) * (dt / 16);
+            if (f.y - f.r > height) {
+              flakes[i] = spawnFlake(false);
+            }
+            if (f.x < -10 * scale) f.x = width + 10 * scale;
+            if (f.x > width + 10 * scale) f.x = -10 * scale;
+
+            ctx.globalAlpha = f.alpha;
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          requestAnimationFrame(step);
+        }
+        function resize() {
+          width = canvas.width = Math.floor(window.innerWidth * scale);
+          height = canvas.height = Math.floor(window.innerHeight * scale);
+        }
+        window.addEventListener('resize', resize);
+        requestAnimationFrame(step);
+      })();
+    </script>
+  </body>
+</html>

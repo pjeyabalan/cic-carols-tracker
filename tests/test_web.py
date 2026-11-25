@@ -340,3 +340,153 @@ def test_sse_event_bus_and_tracker_status_etas(monkeypatch) -> None:
     assert '"event": "snapshot"' in first_frame
 
 
+def test_christmas_rsvp_page_renders_and_rsvp_alias_redirects() -> None:
+    client = app.test_client()
+    alias = client.get("/rsvp")
+    assert alias.status_code == 302
+    assert "/christmas-rsvp" in alias.headers["Location"]
+
+    resp = client.get("/christmas-rsvp")
+    assert resp.status_code == 200
+    assert b"Christmas Celebration 2026" in resp.data
+    assert b"New Hope Indian Church" in resp.data
+    assert b"1401 S Lake St, Mundelein, IL 60060" in resp.data
+    assert b'id="snow-canvas"' in resp.data
+    assert b'name="first_name"' in resp.data
+    assert b'name="last_name"' in resp.data
+    assert b'name="email"' in resp.data
+    assert b'name="phone"' in resp.data
+    assert b'name="attendees"' in resp.data
+
+
+def test_christmas_rsvp_post_saves_rsvpxmas_tag_and_deduplicates_by_phone(monkeypatch) -> None:
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.return_value = []
+    fake_pg.add_stop.return_value = 77
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    resp = client.post(
+        "/christmas-rsvp",
+        data={
+            "first_name": "Hannah",
+            "last_name": "Thomas",
+            "email": "hannah@example.com",
+            "phone": "(847) 555-3210",
+            "attendees": "4",
+        },
+    )
+    assert resp.status_code == 200
+    assert b"RSVP for 4 people" in resp.data
+    fake_pg.add_stop.assert_called_once_with(
+        name="Hannah Thomas",
+        address=None,
+        family_members=None,
+        contact_number="(847) 555-3210",
+        email="hannah@example.com",
+        prayer_request=None,
+        zipcode=None,
+        day=None,
+        date=None,
+        scheduled_time=None,
+        visit_order=None,
+        address_visited=False,
+        referral="RSVPXMAS4",
+    )
+
+    # Repeat RSVP from the same phone number updates existing row instead of duplicating
+    fake_pg.add_stop.reset_mock()
+    fake_pg.get_stops.return_value = [
+        CarolsStop(
+            id=77,
+            name="Hannah Thomas",
+            family_members=[],
+            address="",
+            contact_number="847-555-3210",
+            email_id="hannah@example.com",
+            referral="RSVPXMAS4",
+        )
+    ]
+    resp2 = client.post(
+        "/christmas-rsvp",
+        data={
+            "first_name": "Hannah",
+            "last_name": "Thomas",
+            "email": "hannah@example.com",
+            "phone": "(847) 555-3210",
+            "attendees": "6",
+        },
+    )
+    assert resp2.status_code == 200
+    assert b"updated your Christmas Celebration 2026 RSVP" in resp2.data
+    assert b"6 people" in resp2.data
+    fake_pg.add_stop.assert_not_called()
+    fake_pg.update_stop_by_id.assert_called_once_with(
+        77,
+        {
+            "name": "Hannah Thomas",
+            "contact_number": "(847) 555-3210",
+            "referral": "RSVPXMAS6",
+            "email": "hannah@example.com",
+        },
+    )
+
+
+def test_schedule_displays_christmas_rsvps_and_excludes_from_carols_registrations(monkeypatch) -> None:
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    rsvp_1 = CarolsStop(
+        id=201,
+        name="Hannah Thomas",
+        family_members=[],
+        address="",
+        contact_number="(847) 555-3210",
+        email_id="hannah@example.com",
+        referral="RSVPXMAS4",
+    )
+    rsvp_2 = CarolsStop(
+        id=202,
+        name="Samuel Paul",
+        family_members=[],
+        address="",
+        contact_number="(847) 555-8888",
+        email_id=None,
+        referral="RSVPXMAS3",
+    )
+    carols_home = CarolsStop(
+        id=203,
+        name="Daniel Rajan",
+        family_members=[],
+        address="742 Evergreen Terrace, Schaumburg, IL",
+        zipcode="60193",
+        date="2026-12-22",
+        day="Tuesday",
+        referral="Carols-CIC",
+    )
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [rsvp_1, rsvp_2, carols_home]
+        if date is None
+        else ([carols_home] if date == "2026-12-22" else [])
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    sched_resp = client.get("/schedule")
+    assert sched_resp.status_code == 200
+    assert b"Christmas Celebration" in sched_resp.data
+    assert b"New Hope Indian Church" in sched_resp.data
+    assert b"1401 S Lake St, Mundelein, IL 60060" in sched_resp.data
+    assert b"2 RSVPs" in sched_resp.data
+    assert b"7 guests" in sched_resp.data
+    assert b"Hannah Thomas" in sched_resp.data
+    assert b"Samuel Paul" in sched_resp.data
+    assert b"RSVPXMAS4" in sched_resp.data
+    assert b"4 people attending" in sched_resp.data
+
+    reg_list = client.get("/registrations")
+    assert reg_list.status_code == 200
+    assert b"Daniel Rajan" in reg_list.data
+    assert b"Hannah Thomas" not in reg_list.data
+
+
+

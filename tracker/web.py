@@ -368,6 +368,8 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
     all_stops = data_source.get_stops()
 
     def is_countable_house(s: CarolsStop) -> bool:
+        if _is_christmas_rsvp(s):
+            return False
         ref = (getattr(s, "referral", "") or "").strip()
         if ref.endswith("-Newhope") or ref == "Newhope":
             return False
@@ -557,8 +559,50 @@ def home() -> str:  # pragma: no cover - landing page
     return render_template("home.html", tiles=tiles)
 
 
+RSVP_XMAS_PREFIX = "RSVPXMAS"
+_RSVP_XMAS_PATTERN = re.compile(r"^RSVPXMAS(\d+)?$", re.IGNORECASE)
+
+
+def _is_christmas_rsvp(stop: CarolsStop) -> bool:
+    """Return True if a row represents a Christmas Program RSVP stored in carols_schedule."""
+    ref = (getattr(stop, "referral", None) or "").strip()
+    return ref.upper().startswith(RSVP_XMAS_PREFIX)
+
+
+def _parse_rsvp_headcount(referral: Optional[str]) -> int:
+    """Extract the guest count from a referral tag like 'RSVPXMAS4' (defaults to 1)."""
+    ref = (referral or "").strip()
+    match = _RSVP_XMAS_PATTERN.match(ref)
+    if match and match.group(1):
+        try:
+            count = int(match.group(1))
+            if count >= 1:
+                return count
+        except ValueError:
+            pass
+    digits = re.search(r"(\d+)", ref)
+    if digits:
+        try:
+            count = int(digits.group(1))
+            if count >= 1:
+                return count
+        except ValueError:
+            pass
+    return 1
+
+
+def _normalize_phone_digits(phone: Optional[str]) -> str:
+    """Normalize a US phone string to 10 digits for idempotent RSVP deduplication."""
+    digits = re.sub(r"\D+", "", phone or "")
+    if len(digits) == 11 and digits.startswith("1"):
+        digits = digits[1:]
+    return digits
+
+
 def _is_registration_entry(s: CarolsStop) -> bool:
     """Return True if a stop originated from /registration or is not yet assigned a schedule date."""
+    if _is_christmas_rsvp(s):
+        return False
     ref = (s.referral or "").strip()
     ref_lower = ref.lower()
     if ref.endswith("-Newhope") or ref == "Newhope":
@@ -1239,7 +1283,9 @@ def _build_planned_dates(extra_iso_dates: Optional[Iterable[str]] = None) -> lis
 @app.route("/schedule")
 def schedule() -> str:  # pragma: no cover - UI entrypoint
     all_stops = data_source.get_stops()
-    db_dates = [s.date for s in all_stops if s.date]
+    rsvp_stops = [s for s in all_stops if _is_christmas_rsvp(s)]
+    non_rsvp_stops = [s for s in all_stops if not _is_christmas_rsvp(s)]
+    db_dates = [s.date for s in non_rsvp_stops if s.date]
     dates = _build_planned_dates(extra_iso_dates=db_dates)
     reference_time = _now_local()
     season_year = _season_year()
@@ -1280,9 +1326,9 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
         day_name = planned_date.strftime("%A")
         iso_date = planned_date.strftime("%Y-%m-%d")
         try:
-            stops = data_source.get_stops(date=iso_date)
+            stops = [s for s in data_source.get_stops(date=iso_date) if not _is_christmas_rsvp(s)]
         except TypeError:
-            stops = data_source.get_stops(day=day_name)
+            stops = [s for s in data_source.get_stops(day=day_name) if not _is_christmas_rsvp(s)]
         annotated = _annotate_stops(stops, reference_time)
         guitar_name = guitar_roster[idx % len(guitar_roster)]
         percussion_name = percussion_roster[idx % len(percussion_roster)]
@@ -1304,7 +1350,7 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
         )
     using_postgres = isinstance(data_source, PostgresDataSource)
     unscheduled_stops = (
-        [s for s in all_stops if not s.date and (s.address or "").strip()]
+        [s for s in non_rsvp_stops if not s.date and (s.address or "").strip()]
         if using_postgres
         else []
     )
@@ -1326,6 +1372,36 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
                 "is_unscheduled": True,
             }
         )
+
+    rsvp_entries = [
+        {
+            "stop": s,
+            "attendees": _parse_rsvp_headcount(s.referral),
+        }
+        for s in sorted(rsvp_stops, key=lambda x: (-(x.id or 0), (x.name or "").lower()))
+    ]
+    rsvp_total_people = sum(item["attendees"] for item in rsvp_entries)
+    schedule_blocks.append(
+        {
+            "id": "christmas-rsvp",
+            "display": "Christmas Celebration",
+            "full_display": "Christmas Celebration 2026 — RSVPs",
+            "day": "RSVP",
+            "date": "christmas-rsvp",
+            "city": "New Hope Indian Church",
+            "venue_address": "1401 S Lake St, Mundelein, IL 60060",
+            "guitar": None,
+            "percussion": None,
+            "santa": None,
+            "count": len(rsvp_entries),
+            "total_people": rsvp_total_people,
+            "stops": [],
+            "rsvp_entries": rsvp_entries,
+            "is_rsvp": True,
+            "is_unscheduled": True,
+        }
+    )
+
     return render_template(
         "schedule.html",
         schedule_blocks=schedule_blocks,
@@ -1748,6 +1824,119 @@ def registration() -> str:
         error=error,
         default_state="IL",
         carols_nights=carols_nights,
+    )
+
+
+@app.route("/rsvp")
+def christmas_rsvp_redirect():
+    """Short convenience alias redirecting to /christmas-rsvp."""
+    return redirect(url_for("christmas_rsvp"))
+
+
+@app.route("/christmas-rsvp", methods=["GET", "POST"])
+def christmas_rsvp() -> str:
+    """Public RSVP page for Christmas Celebration 2026 at New Hope Indian Church.
+
+    Persists entries into the existing carols.carols_schedule table using referral='RSVPXMAS<N>'
+    to distinguish program RSVPs and capture the number of people attending without schema changes.
+    """
+    using_postgres = isinstance(data_source, PostgresDataSource)
+    message: Optional[str] = None
+    error: Optional[str] = None
+    form_data: dict[str, str] = {}
+
+    if request.method == "POST":
+        first = (request.form.get("first_name") or "").strip()
+        last = (request.form.get("last_name") or "").strip()
+        email = (request.form.get("email") or "").strip() or None
+        phone = (request.form.get("phone") or "").strip()
+        attendees_raw = (request.form.get("attendees") or "1").strip()
+        form_data = {
+            "first_name": first,
+            "last_name": last,
+            "email": email or "",
+            "phone": phone,
+            "attendees": attendees_raw or "1",
+        }
+
+        if not using_postgres:
+            error = "RSVP submission requires DATABASE_URL or PG_DSN to be configured."
+        elif not first:
+            error = "First Name is required."
+        elif not phone:
+            error = "Phone Number is required."
+        else:
+            try:
+                attendees = int(attendees_raw)
+            except ValueError:
+                attendees = 0
+            if attendees < 1 or attendees > 50:
+                error = "Please enter a valid number of people attending (1 to 50)."
+            else:
+                try:
+                    name = f"{first} {last}".strip()
+                    referral_val = f"{RSVP_XMAS_PREFIX}{attendees}"
+                    phone_digits = _normalize_phone_digits(phone)
+
+                    existing_rsvp: Optional[CarolsStop] = None
+                    if phone_digits:
+                        for stop in data_source.get_stops():
+                            if _is_christmas_rsvp(stop) and _normalize_phone_digits(stop.contact_number) == phone_digits:
+                                existing_rsvp = stop
+                                break
+
+                    people_label = "person" if attendees == 1 else "people"
+                    if isinstance(existing_rsvp, CarolsStop) and existing_rsvp.id is not None:
+                        updates: dict = {
+                            "name": name,
+                            "contact_number": phone,
+                            "referral": referral_val,
+                        }
+                        if email:
+                            updates["email"] = email
+                        data_source.update_stop_by_id(existing_rsvp.id, updates)
+                        event_bus.publish(
+                            "rsvp_updated",
+                            {"id": existing_rsvp.id, "attendees": attendees, "referral": referral_val},
+                        )
+                        message = (
+                            f"Welcome back, {name}! We updated your Christmas Celebration 2026 RSVP "
+                            f"to {attendees} {people_label} attending."
+                        )
+                    else:
+                        new_id = data_source.add_stop(
+                            name=name,
+                            address=None,
+                            family_members=None,
+                            contact_number=phone,
+                            email=email,
+                            prayer_request=None,
+                            zipcode=None,
+                            day=None,
+                            date=None,
+                            scheduled_time=None,
+                            visit_order=None,
+                            address_visited=False,
+                            referral=referral_val,
+                        )
+                        event_bus.publish(
+                            "rsvp_created",
+                            {"id": new_id, "attendees": attendees, "referral": referral_val},
+                        )
+                        message = (
+                            f"Thank you, {name}! Your RSVP for {attendees} {people_label} to "
+                            f"Christmas Celebration 2026 at New Hope Indian Church is confirmed."
+                        )
+                    form_data = {}
+                except Exception as exc:
+                    error = f"Failed to submit RSVP: {exc}"
+
+    return render_template(
+        "christmas_rsvp.html",
+        using_postgres=using_postgres,
+        message=message,
+        error=error,
+        form_data=form_data,
     )
 
 
