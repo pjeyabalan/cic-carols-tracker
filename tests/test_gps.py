@@ -121,3 +121,82 @@ def test_forecast_dynamic_etas_generates_live_arrival_estimates() -> None:
     assert 0 not in etas
     assert 1 in etas and etas[1].startswith("~")
     assert 2 in etas and etas[2].startswith("~")
+
+
+def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_and_weekend() -> None:
+    # Previewing Tue Dec 1 late on Nov 30 with stale out-of-order scheduled_time values (e.g. 17:30 after 18:30)
+    weekday_stops = [
+        CarolsStop(
+            id=1,
+            name="Stop 1",
+            family_members=[],
+            address="9546 Dee Rd, Des Plaines, IL",
+            zipcode="60016",
+            date="2026-12-01",
+            day="Tuesday",
+            scheduled_time="18:30",
+            visit_order=10,
+            address_visited=False,
+        ),
+        CarolsStop(
+            id=2,
+            name="Stop 2",
+            family_members=[],
+            address="8997 Kennedy Dr, Des Plaines, IL",
+            zipcode="60016",
+            date="2026-12-01",
+            day="Tuesday",
+            scheduled_time=None,
+            visit_order=20,
+            address_visited=False,
+        ),
+        CarolsStop(
+            id=3,
+            name="Stop 3",
+            family_members=[],
+            address="9275 W Noel St, Des Plaines, IL",
+            zipcode="60016",
+            date="2026-12-01",
+            day="Tuesday",
+            scheduled_time="17:30",
+            visit_order=30,
+            address_visited=False,
+        ),
+    ]
+    ref_prev_night = datetime(2026, 11, 30, 22, 35, 0)
+    etas = forecast_dynamic_etas(weekday_stops, ref_prev_night)
+    assert etas[0] == "~6:30 PM"
+    parsed_times = [datetime.strptime(etas[i].lstrip("~"), "%I:%M %p") for i in range(3)]
+    assert parsed_times[0] < parsed_times[1] < parsed_times[2]
+
+    # Previewing Sat Dec 5 anchors at 2:00 PM
+    weekend_stops = [
+        CarolsStop(
+            id=10,
+            name="Sat Stop 1",
+            family_members=[],
+            address="100 Main St, Buffalo Grove, IL",
+            zipcode="60089",
+            date="2026-12-05",
+            day="Saturday",
+            scheduled_time="17:00",
+            visit_order=10,
+            address_visited=False,
+        ),
+        CarolsStop(
+            id=11,
+            name="Sat Stop 2",
+            family_members=[],
+            address="200 Oak Ave, Buffalo Grove, IL",
+            zipcode="60089",
+            date="2026-12-05",
+            day="Saturday",
+            scheduled_time="13:30",
+            visit_order=20,
+            address_visited=False,
+        ),
+    ]
+    weekend_etas = forecast_dynamic_etas(weekend_stops, ref_prev_night)
+    assert weekend_etas[0] == "~2:00 PM"
+    w_times = [datetime.strptime(weekend_etas[i].lstrip("~"), "%I:%M %p") for i in range(2)]
+    assert w_times[0] < w_times[1]

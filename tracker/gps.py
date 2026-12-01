@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, Generator, Iterable, List, Optional, Tuple
 
 from tracker.data_sources import CarolsStop
@@ -311,6 +311,43 @@ def cluster_two_teams(stops: List[CarolsStop]) -> Tuple[List[CarolsStop], List[C
     return team1_opt, team2_opt
 
 
+def _default_night_start(stops: List[CarolsStop], reference_time: datetime) -> Tuple[int, int, Optional[date]]:
+    """Return (start_hour, start_minute, stop_date) for a Carols night.
+
+    Weekends (Sat/Sun) start at 2:00 PM; weekdays (Mon-Fri) start at 6:30 PM.
+    """
+    stop_date: Optional[date] = None
+    weekday: Optional[int] = None
+    for s in stops:
+        if s.date:
+            try:
+                stop_date = datetime.strptime(s.date.strip(), "%Y-%m-%d").date()
+                weekday = stop_date.weekday()
+                break
+            except ValueError:
+                pass
+    if weekday is None:
+        day_map = {
+            "monday": 0,
+            "tuesday": 1,
+            "wednesday": 2,
+            "thursday": 3,
+            "friday": 4,
+            "saturday": 5,
+            "sunday": 6,
+        }
+        for s in stops:
+            day_str = (s.day or "").strip().lower()
+            if day_str in day_map:
+                weekday = day_map[day_str]
+                break
+    if weekday is None:
+        weekday = reference_time.weekday()
+    if weekday in {5, 6}:
+        return 14, 0, stop_date
+    return 18, 30, stop_date
+
+
 def forecast_dynamic_etas(
     stops: List[CarolsStop],
     reference_time: datetime,
@@ -319,9 +356,11 @@ def forecast_dynamic_etas(
     avg_speed_mph: float = 22.0,
     road_detour_factor: float = 1.28,
 ) -> Dict[int, str]:
-    """Compute live estimated arrival times (by stop index) for unvisited stops.
+    """Compute monotonic live estimated arrival times (by stop index) for unvisited stops.
 
-    Uses real Haversine distance * road detour factor + `dwell_minutes` per house visit.
+    Uses real Haversine distance * road detour factor + `dwell_minutes` per house visit
+    in the current visit order so reordered/smart-sorted routes never show stale or
+    out-of-order legacy scheduled times.
     """
     etas: Dict[int, str] = {}
     if not stops:
@@ -340,21 +379,17 @@ def forecast_dynamic_etas(
     if any_visited:
         cursor_time = reference_time
     else:
-        # Before night begins, anchor at 6:00 PM if earlier than 6:00 PM
-        six_pm = reference_time.replace(hour=18, minute=0, second=0, microsecond=0)
-        cursor_time = reference_time if reference_time >= six_pm else six_pm
+        start_hour, start_min, stop_date = _default_night_start(stops, reference_time)
+        night_start = reference_time.replace(hour=start_hour, minute=start_min, second=0, microsecond=0)
+        if stop_date is not None and stop_date != reference_time.date():
+            # Previewing another scheduled date: anchor at that night's official start time
+            cursor_time = night_start
+        else:
+            # Active day before first stop is marked visited: anchor at start time or now if later
+            cursor_time = reference_time if reference_time >= night_start else night_start
 
     coords = [resolve_stop_coordinate(s) for s in stops]
     for idx in range(first_unvisited, len(stops)):
-        stop = stops[idx]
-        if stop.scheduled_time:
-            try:
-                parsed = datetime.strptime(stop.scheduled_time.strip(), "%H:%M")
-                etas[idx] = parsed.strftime("%-I:%M %p")
-                cursor_time = cursor_time.replace(hour=parsed.hour, minute=parsed.minute)
-                continue
-            except ValueError:
-                pass
         if idx == first_unvisited:
             if any_visited and first_unvisited > 0:
                 drive_miles = haversine_miles(coords[idx - 1], coords[idx]) * road_detour_factor
