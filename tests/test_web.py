@@ -489,4 +489,151 @@ def test_schedule_displays_christmas_rsvps_and_excludes_from_carols_registration
     assert b"Hannah Thomas" not in reg_list.data
 
 
+def test_tracker_defaults_to_today_and_allows_choosing_scheduled_dates(monkeypatch) -> None:
+    from datetime import datetime
+
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    # Simulate today being Mon Nov 30, 2026 (unscheduled day)
+    monkeypatch.setattr(web_mod, "_now_local", lambda: datetime(2026, 11, 30, 18, 0, 0))
+
+    dec1_stop = CarolsStop(
+        id=301,
+        name="Samuel Family",
+        family_members=["Samuel"],
+        address="100 Main St, Des Plaines, IL",
+        zipcode="60016",
+        date="2026-12-01",
+        day="Tuesday",
+        visit_order=10,
+        address_visited=False,
+        referral="church",
+    )
+    dec22_stop = CarolsStop(
+        id=302,
+        name="Daniel Rajan",
+        family_members=["Daniel", "Priya"],
+        address="742 Evergreen Terrace, Schaumburg, IL",
+        zipcode="60193",
+        date="2026-12-22",
+        day="Tuesday",
+        visit_order=10,
+        address_visited=True,
+        referral="church",
+    )
+    all_stops = [dec1_stop, dec22_stop]
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        all_stops
+        if date is None
+        else [s for s in all_stops if s.date == date]
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+
+    # 1. Default /tracker loads today's date (2026-11-30) with all scheduled dates in dropdown
+    resp_today = client.get("/tracker")
+    assert resp_today.status_code == 200
+    html_today = resp_today.data.decode("utf-8")
+    assert 'id="tracker-date-select"' in html_today
+    assert '<option value="2026-11-30" selected>Today' in html_today
+    assert 'value="2026-12-01"' in html_today
+    assert "Des Plaines / Mount Prospect / Chicago" in html_today
+    assert 'value="2026-12-22"' in html_today
+    assert "Schaumburg" in html_today
+    assert "There are no carols scheduled today." in html_today
+    assert 'class="today-btn"' not in html_today
+
+    # 2. Choosing a scheduled date loads that date's stops & shows quick-return Today button
+    resp_dec22 = client.get("/tracker?date=2026-12-22")
+    assert resp_dec22.status_code == 200
+    html_dec22 = resp_dec22.data.decode("utf-8")
+    assert '<option value="2026-12-22" selected>' in html_dec22
+    assert "Daniel Rajan" in html_dec22
+    assert "Samuel Family" not in html_dec22
+    assert "Visited (Tuesday, Dec 22):" in html_dec22
+    assert 'class="today-btn"' in html_dec22
+    assert 'data-date="2026-12-22"' in html_dec22
+
+
+def test_tracker_when_today_is_a_scheduled_date_marks_it_today_without_duplicate(monkeypatch) -> None:
+    from datetime import datetime
+
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    monkeypatch.setattr(web_mod, "_now_local", lambda: datetime(2026, 12, 1, 18, 0, 0))
+
+    dec1_stop = CarolsStop(
+        id=401,
+        name="Grace Family",
+        family_members=[],
+        address="200 Oak St, Mount Prospect, IL",
+        zipcode="60056",
+        date="2026-12-01",
+        day="Tuesday",
+        visit_order=10,
+        address_visited=False,
+        referral="church",
+    )
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [dec1_stop] if date in (None, "2026-12-01") else []
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    resp = client.get("/tracker")
+    assert resp.status_code == 200
+    html = resp.data.decode("utf-8")
+    assert html.count('value="2026-12-01"') == 1
+    assert '<option value="2026-12-01" selected>Today · Tue, Dec 1 — Des Plaines / Mount Prospect / Chicago (1 house)</option>' in html
+    assert "Grace Family" in html
+    assert "Visited today:" in html
+
+
+def test_tracker_split_team_date_also_renders_date_selector(monkeypatch) -> None:
+    from datetime import datetime
+
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    monkeypatch.setattr(web_mod, "_now_local", lambda: datetime(2026, 11, 30, 18, 0, 0))
+
+    t1 = CarolsStop(
+        id=501,
+        name="Team One Home",
+        family_members=[],
+        address="10 First St, Waukegan, IL",
+        date="2026-12-11",
+        day="Friday",
+        visit_order=10,
+        address_visited=False,
+        referral="TEAM1",
+    )
+    t2 = CarolsStop(
+        id=502,
+        name="Team Two Home",
+        family_members=[],
+        address="20 Second St, Gurnee, IL",
+        date="2026-12-11",
+        day="Friday",
+        visit_order=20,
+        address_visited=False,
+        referral="TEAM2",
+    )
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [t1, t2] if date in (None, "2026-12-11") else []
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    resp = client.get("/tracker?date=2026-12-11")
+    assert resp.status_code == 200
+    html = resp.data.decode("utf-8")
+    assert "TEAM 1" in html
+    assert "TEAM 2" in html
+    assert 'id="tracker-date-select"' in html
+    assert '<option value="2026-12-11" selected>' in html
+    assert 'class="today-btn"' in html
+
+
+
 

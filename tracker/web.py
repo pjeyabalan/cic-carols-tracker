@@ -256,6 +256,85 @@ def _is_done(reference: datetime, stop: CarolsStop) -> bool:
     return bool(stop.address_visited) if stop.address_visited is not None else False
 
 
+def _city_labels_map() -> dict[str, str]:
+    """Return area/city labels keyed by ISO date for 2026 and 2025 schedules."""
+    return {
+        **CAROLS_2026_AREA_MAP,
+        "2025-12-03": "Buffalo Grove",
+        "2025-12-05": "Mount Prospect",
+        "2025-12-06": "Arlington Heights",
+        "2025-12-09": "Elgin",
+        "2025-12-10": "Schaumburg",
+        "2025-12-12": "Hawthorn Woods / Vernon Hills",
+        "2025-12-13": "Buffalo Grove",
+        "2025-12-16": "Palatine",
+        "2025-12-17": "Gurnee",
+        "2025-12-18": "Hoffman Estates",
+        "2025-12-21": "Little Sisters of Hope",
+        "2025-12-22": "CIC",
+    }
+
+
+def _build_tracker_date_options(
+    all_stops: Iterable[CarolsStop],
+    *,
+    iso_today: str,
+    selected_date: str,
+) -> list[dict]:
+    """Build dropdown options for the tracker date selector (Today + scheduled Carols dates)."""
+    non_rsvp_stops = [s for s in all_stops if not _is_christmas_rsvp(s)]
+    date_counts: dict[str, int] = {}
+    db_dates: list[str] = []
+    for s in non_rsvp_stops:
+        if s.date:
+            db_dates.append(s.date)
+            date_counts[s.date] = date_counts.get(s.date, 0) + 1
+
+    planned_dates = _build_planned_dates(extra_iso_dates=db_dates)
+    city_labels = _city_labels_map()
+    planned_isos = {d.strftime("%Y-%m-%d") for d in planned_dates}
+
+    def _make_option(d: date, *, is_unscheduled_today: bool = False) -> dict:
+        iso = d.strftime("%Y-%m-%d")
+        area = city_labels.get(iso)
+        count = date_counts.get(iso, 0)
+        short_display = d.strftime("%a, %b %-d")
+        is_today = iso == iso_today
+        if is_unscheduled_today:
+            label = f"Today · {short_display} (No carols scheduled)"
+        else:
+            prefix = "Today · " if is_today else ""
+            area_part = f" — {area}" if area else ""
+            count_part = f" ({count} {'house' if count == 1 else 'houses'})" if count > 0 else ""
+            label = f"{prefix}{short_display}{area_part}{count_part}"
+        return {
+            "date": iso,
+            "short_display": short_display,
+            "area": area,
+            "count": count,
+            "is_today": is_today,
+            "is_selected": iso == selected_date,
+            "label": label,
+        }
+
+    options: list[dict] = []
+    if iso_today not in planned_isos:
+        today_d = datetime.strptime(iso_today, "%Y-%m-%d").date()
+        options.append(_make_option(today_d, is_unscheduled_today=True))
+
+    for planned_date in planned_dates:
+        options.append(_make_option(planned_date))
+
+    if selected_date not in planned_isos and selected_date != iso_today:
+        try:
+            sel_d = datetime.strptime(selected_date, "%Y-%m-%d").date()
+            options.append(_make_option(sel_d))
+        except ValueError:
+            pass
+
+    return options
+
+
 @app.route("/tracker")
 def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
     today_dt = _now_local()
@@ -271,16 +350,25 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
             date_param = ""
     force_special_window = iso_today in {"2025-12-11", "2025-12-12"}
     effective_date = special_date if force_special_window and not date_param else (date_param or iso_today)
+
+    all_stops = data_source.get_stops()
+    scheduled_dates = _build_tracker_date_options(
+        all_stops,
+        iso_today=iso_today,
+        selected_date=effective_date,
+    )
+    city_labels = _city_labels_map()
+    effective_date_obj = datetime.strptime(effective_date, "%Y-%m-%d").date()
+    effective_day_name = effective_date_obj.strftime("%A")
+    effective_date_display = effective_date_obj.strftime("%A, %b %-d")
+    selected_area = city_labels.get(effective_date)
+    is_today = effective_date == iso_today
+
     if effective_date == special_date:
         try:
-            stops = data_source.get_stops(date=effective_date)
+            stops = [s for s in data_source.get_stops(date=effective_date) if not _is_christmas_rsvp(s)]
         except TypeError:
-            try:
-                d = datetime.strptime(effective_date, "%Y-%m-%d").date()
-                day_name = d.strftime("%A")
-            except Exception:
-                day_name = None
-            stops = data_source.get_stops(day=day_name) if day_name else []
+            stops = [s for s in data_source.get_stops(day=effective_day_name) if not _is_christmas_rsvp(s)]
 
         team1: list[CarolsStop] = []
         team2: list[CarolsStop] = []
@@ -302,7 +390,11 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         return render_template(
             "tracker_special.html",
             date_iso=effective_date,
-            date_display=datetime.strptime(effective_date, "%Y-%m-%d").strftime("%A, %b %d"),
+            date_display=effective_date_display,
+            selected_area=selected_area,
+            scheduled_dates=scheduled_dates,
+            today_iso=iso_today,
+            is_today=is_today,
             team1=team1_sorted,
             team2=team2_sorted,
             others=others_sorted,
@@ -310,7 +402,7 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         )
 
     day = request.args.get("day")
-    selected_day = day or today_name
+    selected_day = day or effective_day_name
     start_time = request.args.get("start_time")
     end_time = request.args.get("end_time")
     start_lat = _parse_float(request.args.get("start_lat"), 40.0)
@@ -319,15 +411,19 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
     update_interval = int(_parse_float(request.args.get("update_interval"), 20))
 
     time_window = _parse_time_window(start_time, end_time)
-    target_date = date_param or iso_today
+    target_date = effective_date
     using_postgres = isinstance(data_source, PostgresDataSource)
     if using_postgres:
         stops = data_source.get_stops(date=target_date, time_window=time_window)
     else:
-        stops = data_source.get_stops(day=today_name, time_window=time_window)
+        stops = data_source.get_stops(date=target_date, day=selected_day, time_window=time_window)
+    stops = [s for s in stops if not _is_christmas_rsvp(s)]
     if not stops and day:
         # Only honor explicit day filter when provided in query
-        stops = data_source.get_stops(day=selected_day, time_window=time_window)
+        stops = [
+            s for s in data_source.get_stops(day=selected_day, time_window=time_window)
+            if not _is_christmas_rsvp(s)
+        ]
 
     # Auto-render two-team view if any night was split into TEAM1 / TEAM2 (e.g., 2026-12-11)
     if (
@@ -344,7 +440,11 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         return render_template(
             "tracker_special.html",
             date_iso=target_date,
-            date_display=datetime.strptime(target_date, "%Y-%m-%d").strftime("%A, %b %d"),
+            date_display=effective_date_display,
+            selected_area=selected_area,
+            scheduled_dates=scheduled_dates,
+            today_iso=iso_today,
+            is_today=is_today,
             team1=team1_stops,
             team2=team2_stops,
             others=other_stops,
@@ -365,8 +465,6 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         updates = list(simulate_live_updates(plan, update_interval_seconds=update_interval))[:12]
 
     # Compute global visited count across all scheduled/registered houses with addresses
-    all_stops = data_source.get_stops()
-
     def is_countable_house(s: CarolsStop) -> bool:
         if _is_christmas_rsvp(s):
             return False
@@ -388,7 +486,13 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         updates=updates,
         day_filter=selected_day,
         today_name=today_name,
+        selected_day_name=effective_day_name,
+        selected_date_display=effective_date_display,
+        selected_area=selected_area,
         iso_today=target_date,
+        today_iso=iso_today,
+        is_today=is_today,
+        scheduled_dates=scheduled_dates,
         start_time=start_time,
         end_time=end_time,
         start_lat=start_lat,
@@ -405,21 +509,26 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
 @app.route("/tracker/special")
 def tracker_special() -> str:
     """Special two-team tracker view for a specific date."""
-    date_iso = (request.args.get("date") or _now_local().strftime("%Y-%m-%d")).strip()
+    iso_today = _now_local().strftime("%Y-%m-%d")
+    date_iso = (request.args.get("date") or iso_today).strip()
     try:
         datetime.strptime(date_iso, "%Y-%m-%d")
     except ValueError:
-        date_iso = _now_local().strftime("%Y-%m-%d")
+        date_iso = iso_today
+
+    all_stops = data_source.get_stops()
+    scheduled_dates = _build_tracker_date_options(
+        all_stops,
+        iso_today=iso_today,
+        selected_date=date_iso,
+    )
+    city_labels = _city_labels_map()
+    selected_obj = datetime.strptime(date_iso, "%Y-%m-%d").date()
 
     try:
-        stops = data_source.get_stops(date=date_iso)
+        stops = [s for s in data_source.get_stops(date=date_iso) if not _is_christmas_rsvp(s)]
     except TypeError:
-        try:
-            d = datetime.strptime(date_iso, "%Y-%m-%d").date()
-            day_name = d.strftime("%A")
-        except Exception:
-            day_name = None
-        stops = data_source.get_stops(day=day_name) if day_name else []
+        stops = [s for s in data_source.get_stops(day=selected_obj.strftime("%A")) if not _is_christmas_rsvp(s)]
 
     team1: list[CarolsStop] = []
     team2: list[CarolsStop] = []
@@ -441,7 +550,11 @@ def tracker_special() -> str:
     return render_template(
         "tracker_special.html",
         date_iso=date_iso,
-        date_display=datetime.strptime(date_iso, "%Y-%m-%d").strftime("%A, %b %d"),
+        date_display=selected_obj.strftime("%A, %b %-d"),
+        selected_area=city_labels.get(date_iso),
+        scheduled_dates=scheduled_dates,
+        today_iso=iso_today,
+        is_today=(date_iso == iso_today),
         team1=team1_sorted,
         team2=team2_sorted,
         others=others_sorted,
@@ -454,17 +567,20 @@ def _build_tracker_status_payload(day: Optional[str], date_iso: Optional[str]) -
     valid_date = date_iso or None
     if valid_date:
         try:
-            datetime.strptime(valid_date, "%Y-%m-%d")
+            parsed_d = datetime.strptime(valid_date, "%Y-%m-%d").date()
+            if not day:
+                effective_day = parsed_d.strftime("%A")
         except ValueError:
             valid_date = None
     try:
         stops = (
-            data_source.get_stops(date=valid_date)
+            data_source.get_stops(date=valid_date, day=effective_day)
             if valid_date
             else data_source.get_stops(day=effective_day)
         )
     except TypeError:
         stops = data_source.get_stops(day=effective_day)
+    stops = [s for s in stops if not _is_christmas_rsvp(s)]
     ordered = sorted(stops, key=_sort_key)
     visited_flags = [bool(s.address_visited) if s.address_visited is not None else False for s in ordered]
     try:
@@ -1291,21 +1407,7 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
     season_year = _season_year()
 
     # Area labels by date (2026 planned schedule + 2025 historical dates)
-    city_labels = {
-        **CAROLS_2026_AREA_MAP,
-        "2025-12-03": "Buffalo Grove",
-        "2025-12-05": "Mount Prospect",
-        "2025-12-06": "Arlington Heights",
-        "2025-12-09": "Elgin",
-        "2025-12-10": "Schaumburg",
-        "2025-12-12": "Hawthorn Woods / Vernon Hills",
-        "2025-12-13": "Buffalo Grove",
-        "2025-12-16": "Palatine",
-        "2025-12-17": "Gurnee",
-        "2025-12-18": "Hoffman Estates",
-        "2025-12-21": "Little Sisters of Hope",
-        "2025-12-22": "CIC",
-    }
+    city_labels = _city_labels_map()
     santa_map = {
         "2025-12-03": "DPS",
         "2025-12-05": "Siva",
