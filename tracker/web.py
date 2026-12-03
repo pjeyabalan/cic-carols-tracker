@@ -888,7 +888,6 @@ def backup_export_json():
 
 CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-01": "Des Plaines / Mount Prospect / Chicago",
-    "2026-12-02": "Buffalo Grove",
     "2026-12-04": "Arlington Heights",
     "2026-12-05": "Buffalo Grove",
     "2026-12-06": "Mundelein",
@@ -935,7 +934,7 @@ _CITY_TO_2026_TARGET: dict[str, str] = {
     "evanston": "2026-12-01",
     "northbrook": "2026-12-01",
     "chicago": "2026-12-01",
-    # Buffalo Grove (3 nights: Wed Dec 2, Sat Dec 5, Wed Dec 9)
+    # Buffalo Grove (2 nights: Sat Dec 5, Wed Dec 9)
     "buffalo grove": "BG",
     "wheeling": "BG",
     "riverwoods": "BG",
@@ -1184,15 +1183,13 @@ def _geocode_us_address(
 
 
 def _resolve_buffalo_grove_date() -> str:
-    """Place Buffalo Grove homes across Wed Dec 2 (8), Sat Dec 5 (12), and Wed Dec 9 (8)."""
+    """Place Buffalo Grove homes across Sat Dec 5 (20) and Wed Dec 9."""
     try:
-        if len(data_source.get_stops(date="2026-12-02")) < 8:
-            return "2026-12-02"
-        if len(data_source.get_stops(date="2026-12-05")) < 12:
+        if len(data_source.get_stops(date="2026-12-05")) < 20:
             return "2026-12-05"
         return "2026-12-09"
     except Exception:
-        return "2026-12-02"
+        return "2026-12-05"
 
 
 def _resolve_mundelein_date() -> str:

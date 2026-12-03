@@ -636,6 +636,7 @@ def test_tracker_split_team_date_also_renders_date_selector(monkeypatch) -> None
 
 
 def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
+    assert "2026-12-02" not in web_mod.CAROLS_2026_AREA_MAP
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-15"] == "Palatine"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-16"] == "Mundelein"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-21"] == "Hoffman Estates"
@@ -647,6 +648,9 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
         else []
     )
     monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    d_bg, day_bg, _ = web_mod._auto_assign_carols_date(city="Buffalo Grove", zipcode="60089")
+    assert (d_bg, day_bg) == ("2026-12-05", "Saturday")
 
     d_pal, day_pal, _ = web_mod._auto_assign_carols_date(city="Palatine", zipcode="60067")
     assert (d_pal, day_pal) == ("2026-12-15", "Tuesday")
