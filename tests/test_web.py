@@ -635,5 +635,35 @@ def test_tracker_split_team_date_also_renders_date_selector(monkeypatch) -> None
     assert 'class="today-btn"' in html
 
 
+def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-15"] == "Palatine"
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-16"] == "Mundelein"
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-21"] == "Hoffman Estates"
+
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [CarolsStop(id=i, name=f"Home {i}", family_members=[], address=f"{i} St, Mundelein, IL") for i in range(10)]
+        if date in ("2026-12-06", "2026-12-12")
+        else []
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    d_pal, day_pal, _ = web_mod._auto_assign_carols_date(city="Palatine", zipcode="60067")
+    assert (d_pal, day_pal) == ("2026-12-15", "Tuesday")
+
+    d_pal_zip, day_pal_zip, _ = web_mod._auto_assign_carols_date(city=None, zipcode="60008")
+    assert (d_pal_zip, day_pal_zip) == ("2026-12-15", "Tuesday")
+
+    d_mun, day_mun, _ = web_mod._auto_assign_carols_date(city="Mundelein", zipcode="60060")
+    assert (d_mun, day_mun) == ("2026-12-16", "Wednesday")
+
+    d_he, day_he, _ = web_mod._auto_assign_carols_date(city="Hoffman Estates", zipcode="60169")
+    assert (d_he, day_he) == ("2026-12-21", "Monday")
+
+    d_he_zip, day_he_zip, _ = web_mod._auto_assign_carols_date(city=None, zipcode="60107")
+    assert (d_he_zip, day_he_zip) == ("2026-12-21", "Monday")
+
+
+
 
 

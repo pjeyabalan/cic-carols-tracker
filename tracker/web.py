@@ -897,9 +897,9 @@ CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-11": "Vertical Church (Waukegan)",
     "2026-12-12": "Mundelein",
     "2026-12-13": "Vertical Church (Waukegan)",
-    "2026-12-15": "Mundelein",
-    "2026-12-16": "Hoffman Estates",
-    "2026-12-21": "Palatine",
+    "2026-12-15": "Palatine",
+    "2026-12-16": "Mundelein",
+    "2026-12-21": "Hoffman Estates",
     "2026-12-22": "Schaumburg",
     "2026-12-23": "Spill Over",
 }
@@ -912,8 +912,8 @@ _AREA_CENTERS_2026: list[tuple[str, str, float, float]] = [
     ("MUNDELEIN", "Mundelein", 42.2280, -88.0150),
     ("2026-12-08", "Elgin", 42.0354, -88.2826),
     ("WAUKEGAN", "Vertical Church (Waukegan)", 42.3703, -87.9020),
-    ("2026-12-16", "Hoffman Estates", 42.0630, -88.1227),
-    ("2026-12-21", "Palatine", 42.1103, -88.0342),
+    ("2026-12-15", "Palatine", 42.1103, -88.0342),
+    ("2026-12-21", "Hoffman Estates", 42.0630, -88.1227),
     ("2026-12-22", "Schaumburg", 42.0334, -88.0834),
 ]
 
@@ -985,16 +985,16 @@ _CITY_TO_2026_TARGET: dict[str, str] = {
     "lisle": "2026-12-22",
     "downers grove": "2026-12-22",
     "bolingbrook": "2026-12-22",
-    # Palatine (Mon Dec 21)
-    "palatine": "2026-12-21",
-    "rolling meadows": "2026-12-21",
-    "inverness": "2026-12-21",
-    "barrington": "2026-12-21",
-    "south barrington": "2026-12-21",
-    "north barrington": "2026-12-21",
-    "lake barrington": "2026-12-21",
-    "deer park": "2026-12-21",
-    # Mundelein / Hawthorn Woods / Vernon Hills (3 nights: Sun Dec 6, Sat Dec 12, Tue Dec 15)
+    # Palatine (Tue Dec 15)
+    "palatine": "2026-12-15",
+    "rolling meadows": "2026-12-15",
+    "inverness": "2026-12-15",
+    "barrington": "2026-12-15",
+    "south barrington": "2026-12-15",
+    "north barrington": "2026-12-15",
+    "lake barrington": "2026-12-15",
+    "deer park": "2026-12-15",
+    # Mundelein / Hawthorn Woods / Vernon Hills (3 nights: Sun Dec 6, Sat Dec 12, Wed Dec 16)
     "hawthorn woods": "MUNDELEIN",
     "vernon hills": "MUNDELEIN",
     "lake zurich": "MUNDELEIN",
@@ -1029,9 +1029,9 @@ _CITY_TO_2026_TARGET: dict[str, str] = {
     "fox lake": "WAUKEGAN",
     "zion": "WAUKEGAN",
     "beach park": "WAUKEGAN",
-    # Hoffman Estates (Wed Dec 16)
-    "hoffman estates": "2026-12-16",
-    "streamwood": "2026-12-16",
+    # Hoffman Estates (Mon Dec 21)
+    "hoffman estates": "2026-12-21",
+    "streamwood": "2026-12-21",
 }
 
 _ZIP_TO_2026_TARGET: dict[str, str] = {
@@ -1050,7 +1050,7 @@ _ZIP_TO_2026_TARGET: dict[str, str] = {
     "60656": "2026-12-01",
     "60004": "2026-12-04",
     "60005": "2026-12-04",
-    "60008": "2026-12-21",
+    "60008": "2026-12-15",
     "60007": "2026-12-04",
     "60143": "2026-12-04",
     "60191": "2026-12-04",
@@ -1081,9 +1081,9 @@ _ZIP_TO_2026_TARGET: dict[str, str] = {
     "60540": "2026-12-22",
     "60504": "2026-12-22",
     "60505": "2026-12-22",
-    "60067": "2026-12-21",
-    "60074": "2026-12-21",
-    "60010": "2026-12-21",
+    "60067": "2026-12-15",
+    "60074": "2026-12-15",
+    "60010": "2026-12-15",
     "60047": "MUNDELEIN",
     "60061": "MUNDELEIN",
     "60060": "MUNDELEIN",
@@ -1101,9 +1101,9 @@ _ZIP_TO_2026_TARGET: dict[str, str] = {
     "60002": "WAUKEGAN",
     "60020": "WAUKEGAN",
     "60099": "WAUKEGAN",
-    "60169": "2026-12-16",
-    "60192": "2026-12-16",
-    "60107": "2026-12-16",
+    "60169": "2026-12-21",
+    "60192": "2026-12-21",
+    "60107": "2026-12-21",
 }
 
 
@@ -1196,13 +1196,13 @@ def _resolve_buffalo_grove_date() -> str:
 
 
 def _resolve_mundelein_date() -> str:
-    """Place Mundelein / Hawthorn Woods / Vernon Hills homes across Sun Dec 6 (10), Sat Dec 12 (10), and Tue Dec 15 (8)."""
+    """Place Mundelein / Hawthorn Woods / Vernon Hills homes across Sun Dec 6 (10), Sat Dec 12 (10), and Wed Dec 16 (8)."""
     try:
         if len(data_source.get_stops(date="2026-12-06")) < 10:
             return "2026-12-06"
         if len(data_source.get_stops(date="2026-12-12")) < 10:
             return "2026-12-12"
-        return "2026-12-15"
+        return "2026-12-16"
     except Exception:
         return "2026-12-06"
 
