@@ -352,7 +352,7 @@ def forecast_dynamic_etas(
     stops: List[CarolsStop],
     reference_time: datetime,
     *,
-    dwell_minutes: int = 15,
+    dwell_minutes: int = 32,
     avg_speed_mph: float = 22.0,
     road_detour_factor: float = 1.28,
 ) -> Dict[int, str]:

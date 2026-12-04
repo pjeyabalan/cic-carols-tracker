@@ -198,5 +198,6 @@ def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_
     ]
     weekend_etas = forecast_dynamic_etas(weekend_stops, ref_prev_night)
     assert weekend_etas[0] == "~2:00 PM"
+    assert weekend_etas[1] == "~2:35 PM"
     w_times = [datetime.strptime(weekend_etas[i].lstrip("~"), "%I:%M %p") for i in range(2)]
     assert w_times[0] < w_times[1]
