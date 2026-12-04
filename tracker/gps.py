@@ -353,13 +353,15 @@ def forecast_dynamic_etas(
     reference_time: datetime,
     *,
     dwell_minutes: int = 32,
+    first_stop_extra_minutes: int = 30,
     avg_speed_mph: float = 22.0,
     road_detour_factor: float = 1.28,
 ) -> Dict[int, str]:
     """Compute monotonic live estimated arrival times (by stop index) for unvisited stops.
 
     Uses real Haversine distance * road detour factor + `dwell_minutes` per house visit
-    in the current visit order so reordered/smart-sorted routes never show stale or
+    in the current visit order (plus `first_stop_extra_minutes` after the starting home to
+    account for team gathering time) so reordered/smart-sorted routes never show stale or
     out-of-order legacy scheduled times.
     """
     etas: Dict[int, str] = {}
@@ -399,7 +401,8 @@ def forecast_dynamic_etas(
         else:
             drive_miles = haversine_miles(coords[idx - 1], coords[idx]) * road_detour_factor
             drive_min = max(3, round((drive_miles / avg_speed_mph) * 60))
-            cursor_time = cursor_time + timedelta(minutes=dwell_minutes + drive_min)
+            extra_min = first_stop_extra_minutes if idx == 1 else 0
+            cursor_time = cursor_time + timedelta(minutes=dwell_minutes + extra_min + drive_min)
             etas[idx] = f"~{cursor_time.strftime('%-I:%M %p')}"
     return etas
 
