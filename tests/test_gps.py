@@ -217,3 +217,16 @@ def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_
     assert weekend_etas[2] == "~3:30 PM"
     w_times = [datetime.strptime(weekend_etas[i].lstrip("~"), "%I:%M %p") for i in range(3)]
     assert w_times[0] < w_times[1] < w_times[2]
+
+
+def test_forecast_dynamic_etas_ignores_bad_state_centroid_coordinates() -> None:
+    stops = [
+        _make_stop("Stop 1", stop_id=1, lat=42.118, lon=-87.988),
+        _make_stop("Bad Geocode Stop", stop_id=2, lat=40.0796606, lon=-89.4337288),
+    ]
+    ref = datetime(2026, 12, 4, 13, 0, 0)
+    etas = forecast_dynamic_etas(stops, ref)
+    assert etas[0] == "~6:30 PM"
+    # Must NOT jump to next morning (~8:45 AM) from Illinois centroid; stays in evening
+    assert etas[1].endswith("PM")
+

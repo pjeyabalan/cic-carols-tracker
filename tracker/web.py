@@ -1155,11 +1155,15 @@ def _geocode_us_address(
         except Exception:
             pass
 
-    # 2. Fallback to OpenStreetMap Nominatim (city + state + zipcode or full line)
-    for query in [
-        ", ".join([p.strip() for p in [city or "", state or "IL", zipcode or ""] if p and p.strip()]),
-        full_line,
-    ]:
+    # 2. Fallback to OpenStreetMap Nominatim (full address first; only fall back to city/zip if present — never bare state)
+    nom_queries: list[str] = []
+    if full_line and (street or city or zipcode):
+        nom_queries.append(full_line)
+    if city or zipcode:
+        city_query = ", ".join([p.strip() for p in [city or "", state or "IL", zipcode or ""] if p and p.strip()])
+        if city_query and city_query not in nom_queries:
+            nom_queries.append(city_query)
+    for query in nom_queries:
         if not query:
             continue
         try:

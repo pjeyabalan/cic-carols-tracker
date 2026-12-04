@@ -86,9 +86,12 @@ def _coords_from_zip(zipcode: str) -> Coordinate:
 
 
 def resolve_stop_coordinate(stop: CarolsStop) -> Coordinate:
-    """Return exact stop Coordinate if geocoded, else deterministic fallback from zipcode/address."""
+    """Return exact stop Coordinate if geocoded within Chicagoland, else deterministic fallback from zipcode/address."""
     if stop.latitude is not None and stop.longitude is not None:
-        return Coordinate(latitude=float(stop.latitude), longitude=float(stop.longitude))
+        lat = float(stop.latitude)
+        lon = float(stop.longitude)
+        if 41.4 <= lat <= 42.7 and -88.7 <= lon <= -87.4:
+            return Coordinate(latitude=lat, longitude=lon)
     seed = (stop.zipcode or "").strip()[:5]
     if seed in CHICAGOLAND_ZIP_COORDS:
         base_lat, base_lon = CHICAGOLAND_ZIP_COORDS[seed]
@@ -404,12 +407,12 @@ def forecast_dynamic_etas(
         if idx == first_unvisited:
             if any_visited and first_unvisited > 0:
                 drive_miles = haversine_miles(coords[idx - 1], coords[idx]) * road_detour_factor
-                drive_min = max(3, round((drive_miles / avg_speed_mph) * 60))
+                drive_min = min(45, max(3, round((drive_miles / avg_speed_mph) * 60)))
                 cursor_time = cursor_time + timedelta(minutes=drive_min)
             etas[idx] = f"~{cursor_time.strftime('%-I:%M %p')}"
         else:
             drive_miles = haversine_miles(coords[idx - 1], coords[idx]) * road_detour_factor
-            drive_min = max(3, round((drive_miles / avg_speed_mph) * 60))
+            drive_min = min(45, max(3, round((drive_miles / avg_speed_mph) * 60)))
             extra_min = first_stop_extra_minutes if idx == 1 else 0
             cursor_time = cursor_time + timedelta(minutes=effective_dwell + extra_min + drive_min)
             etas[idx] = f"~{cursor_time.strftime('%-I:%M %p')}"
