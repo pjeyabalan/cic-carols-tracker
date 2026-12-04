@@ -352,17 +352,19 @@ def forecast_dynamic_etas(
     stops: List[CarolsStop],
     reference_time: datetime,
     *,
-    dwell_minutes: int = 27,
+    dwell_minutes: Optional[int] = None,
+    weekday_dwell_minutes: int = 15,
+    weekend_dwell_minutes: int = 27,
     first_stop_extra_minutes: int = 30,
     avg_speed_mph: float = 22.0,
     road_detour_factor: float = 1.28,
 ) -> Dict[int, str]:
     """Compute monotonic live estimated arrival times (by stop index) for unvisited stops.
 
-    Uses real Haversine distance * road detour factor + `dwell_minutes` per house visit
-    in the current visit order (plus `first_stop_extra_minutes` after the starting home to
-    account for team gathering time) so reordered/smart-sorted routes never show stale or
-    out-of-order legacy scheduled times.
+    Uses real Haversine distance * road detour factor + per-house dwell time:
+    - Weekday evening nights (Mon–Fri, 6:30 PM start): 15 min dwell (+ >=3 min drive = 18 min baseline)
+    - Weekend daytime nights (Sat–Sun, 2:00 PM start): 27 min dwell (+ >=3 min drive = 30 min baseline)
+    Plus `first_stop_extra_minutes` (+30 min) after the starting home for team gathering time.
     """
     etas: Dict[int, str] = {}
     if not stops:
@@ -376,12 +378,19 @@ def forecast_dynamic_etas(
     if first_unvisited is None:
         return etas
 
+    start_hour, start_min, stop_date = _default_night_start(stops, reference_time)
+    is_weekend = start_hour < 18
+    effective_dwell = (
+        dwell_minutes
+        if dwell_minutes is not None
+        else (weekend_dwell_minutes if is_weekend else weekday_dwell_minutes)
+    )
+
     # Determine realistic anchor timestamp
     any_visited = any(bool(s.address_visited) for s in stops)
     if any_visited:
         cursor_time = reference_time
     else:
-        start_hour, start_min, stop_date = _default_night_start(stops, reference_time)
         night_start = reference_time.replace(hour=start_hour, minute=start_min, second=0, microsecond=0)
         if stop_date is not None and stop_date != reference_time.date():
             # Previewing another scheduled date: anchor at that night's official start time
@@ -402,7 +411,7 @@ def forecast_dynamic_etas(
             drive_miles = haversine_miles(coords[idx - 1], coords[idx]) * road_detour_factor
             drive_min = max(3, round((drive_miles / avg_speed_mph) * 60))
             extra_min = first_stop_extra_minutes if idx == 1 else 0
-            cursor_time = cursor_time + timedelta(minutes=dwell_minutes + extra_min + drive_min)
+            cursor_time = cursor_time + timedelta(minutes=effective_dwell + extra_min + drive_min)
             etas[idx] = f"~{cursor_time.strftime('%-I:%M %p')}"
     return etas
 

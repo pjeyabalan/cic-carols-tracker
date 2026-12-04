@@ -165,13 +165,14 @@ def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_
     ]
     ref_prev_night = datetime(2026, 11, 30, 22, 35, 0)
     etas = forecast_dynamic_etas(weekday_stops, ref_prev_night)
+    # Weekday evening (6:30 PM start): 18 min baseline between homes (+30 min gathering buffer after first home)
     assert etas[0] == "~6:30 PM"
-    assert etas[1] == "~7:30 PM"
-    assert etas[2] == "~8:00 PM"
+    assert etas[1] == "~7:18 PM"
+    assert etas[2] == "~7:36 PM"
     parsed_times = [datetime.strptime(etas[i].lstrip("~"), "%I:%M %p") for i in range(3)]
     assert parsed_times[0] < parsed_times[1] < parsed_times[2]
 
-    # Previewing Sat Dec 5 anchors at 2:00 PM (+30 min gathering buffer after first home, then +30 min)
+    # Weekend daytime (Sat/Sun 2:00 PM start): 30 min baseline between homes (+30 min gathering buffer after first home)
     weekend_stops = [
         CarolsStop(
             id=10,
