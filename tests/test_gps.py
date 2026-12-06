@@ -172,7 +172,7 @@ def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_
     parsed_times = [datetime.strptime(etas[i].lstrip("~"), "%I:%M %p") for i in range(3)]
     assert parsed_times[0] < parsed_times[1] < parsed_times[2]
 
-    # Weekend daytime (Sat/Sun 2:00 PM start): 30 min baseline between homes (+30 min gathering buffer after first home)
+    # Weekend daytime (Sat/Sun 3:30 PM start): 30 min baseline between homes (+30 min gathering buffer after first home)
     weekend_stops = [
         CarolsStop(
             id=10,
@@ -212,9 +212,9 @@ def test_forecast_dynamic_etas_ignores_stale_scheduled_time_and_anchors_weekday_
         ),
     ]
     weekend_etas = forecast_dynamic_etas(weekend_stops, ref_prev_night)
-    assert weekend_etas[0] == "~2:00 PM"
-    assert weekend_etas[1] == "~3:00 PM"
-    assert weekend_etas[2] == "~3:30 PM"
+    assert weekend_etas[0] == "~3:30 PM"
+    assert weekend_etas[1] == "~4:30 PM"
+    assert weekend_etas[2] == "~5:00 PM"
     w_times = [datetime.strptime(weekend_etas[i].lstrip("~"), "%I:%M %p") for i in range(3)]
     assert w_times[0] < w_times[1] < w_times[2]
 

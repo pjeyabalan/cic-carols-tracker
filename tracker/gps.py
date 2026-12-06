@@ -317,7 +317,7 @@ def cluster_two_teams(stops: List[CarolsStop]) -> Tuple[List[CarolsStop], List[C
 def _default_night_start(stops: List[CarolsStop], reference_time: datetime) -> Tuple[int, int, Optional[date]]:
     """Return (start_hour, start_minute, stop_date) for a Carols night.
 
-    Weekends (Sat/Sun) start at 2:00 PM; weekdays (Mon-Fri) start at 6:30 PM.
+    Weekends (Sat/Sun) start at 3:30 PM; weekdays (Mon-Fri) start at 6:30 PM.
     """
     stop_date: Optional[date] = None
     weekday: Optional[int] = None
@@ -347,7 +347,7 @@ def _default_night_start(stops: List[CarolsStop], reference_time: datetime) -> T
     if weekday is None:
         weekday = reference_time.weekday()
     if weekday in {5, 6}:
-        return 14, 0, stop_date
+        return 15, 30, stop_date
     return 18, 30, stop_date
 
 
@@ -366,7 +366,7 @@ def forecast_dynamic_etas(
 
     Uses real Haversine distance * road detour factor + per-house dwell time:
     - Weekday evening nights (Mon–Fri, 6:30 PM start): 15 min dwell (+ >=3 min drive = 18 min baseline)
-    - Weekend daytime nights (Sat–Sun, 2:00 PM start): 27 min dwell (+ >=3 min drive = 30 min baseline)
+    - Weekend daytime nights (Sat–Sun, 3:30 PM start): 27 min dwell (+ >=3 min drive = 30 min baseline)
     Plus `first_stop_extra_minutes` (+30 min) after the starting home for team gathering time.
     """
     etas: Dict[int, str] = {}
