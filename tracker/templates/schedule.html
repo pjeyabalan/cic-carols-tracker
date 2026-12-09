@@ -684,8 +684,8 @@
             <div class="reorder-group">
               <button type="button" class="reorder-btn quick-add-btn" data-qa="open" data-date="{{ block.date }}">Quick Add</button>
               {% if block.stops and block.stops|length >= 2 %}
-              <button type="button" class="reorder-btn smart-sort-btn" data-opt-date="{{ block.date }}" title="Optimize driving route using Nearest-Neighbor + 2-Opt TSP">Smart Sort Route</button>
-              <select class="pin-first-select" data-pin-first-date="{{ block.date }}" aria-label="Optional pinned start home">
+              <button type="button" class="reorder-btn smart-sort-btn" data-opt-date="{{ block.date }}" disabled aria-disabled="true" style="opacity:0.5; cursor:not-allowed;" title="Smart Sort Route is temporarily disabled">Smart Sort Route (Disabled)</button>
+              <select class="pin-first-select" data-pin-first-date="{{ block.date }}" disabled aria-disabled="true" style="opacity:0.5; cursor:not-allowed;" aria-label="Optional pinned start home">
                 <option value="">Start House: Auto</option>
                 {% for entry in block.stops %}
                   {% if entry.stop.id %}
@@ -693,7 +693,7 @@
                   {% endif %}
                 {% endfor %}
               </select>
-              <select class="pin-last-select" data-pin-date="{{ block.date }}" aria-label="Optional pinned final home">
+              <select class="pin-last-select" data-pin-date="{{ block.date }}" disabled aria-disabled="true" style="opacity:0.5; cursor:not-allowed;" aria-label="Optional pinned final home">
                 <option value="">End House: Auto</option>
                 {% for entry in block.stops %}
                   {% if entry.stop.id %}
@@ -1087,7 +1087,10 @@
           syncPinVisuals(date);
         });
 
+        const SMART_SORT_DISABLED = true;
+
         const runSmartSort = async (date) => {
+          if (SMART_SORT_DISABLED) return;
           const btn = document.querySelector(`.smart-sort-btn[data-opt-date="${date}"]`);
           const firstSelect = document.querySelector(`.pin-first-select[data-pin-first-date="${date}"]`);
           const pinSelect = document.querySelector(`.pin-last-select[data-pin-date="${date}"]`);
