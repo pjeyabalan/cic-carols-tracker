@@ -661,9 +661,6 @@
                 <span class="status-chip {% if entry.status == 'done' %}status-done{% elif entry.is_current %}status-current{% else %}status-pending{% endif %}">
                   {{ 'Current Stop' if entry.is_current and entry.status != 'done' else entry.badge }}
                 </span>
-                <span class="eta-chip" data-eta {% if not entry.eta_display or entry.status == 'done' %}style="display:none;"{% endif %}>
-                  {% if entry.eta_display and entry.status != 'done' %}Est. {{ entry.eta_display }}{% endif %}
-                </span>
               </div>
               <p style="margin:0.2rem 0 0; font-weight:600;">
                 Address:
@@ -905,17 +902,6 @@
               } else {
                 chip.classList.add('status-pending');
                 chip.textContent = 'Upcoming';
-              }
-            }
-
-            const etaEl = el.querySelector('[data-eta]');
-            if (etaEl && Array.isArray(etas)) {
-              const etaVal = etas[i];
-              if (!isDone && etaVal) {
-                etaEl.textContent = `Est. ${etaVal}`;
-                etaEl.style.display = 'inline-flex';
-              } else {
-                etaEl.style.display = 'none';
               }
             }
 
