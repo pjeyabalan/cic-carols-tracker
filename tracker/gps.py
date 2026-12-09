@@ -358,7 +358,7 @@ def forecast_dynamic_etas(
     dwell_minutes: Optional[int] = None,
     weekday_dwell_minutes: int = 15,
     weekend_dwell_minutes: int = 27,
-    first_stop_extra_minutes: int = 30,
+    first_stop_extra_minutes: int = 20,
     avg_speed_mph: float = 22.0,
     road_detour_factor: float = 1.28,
 ) -> Dict[int, str]:
@@ -367,7 +367,7 @@ def forecast_dynamic_etas(
     Uses real Haversine distance * road detour factor + per-house dwell time:
     - Weekday evening nights (Mon–Fri, 6:30 PM start): 15 min dwell (+ >=3 min drive = 18 min baseline)
     - Weekend daytime nights (Sat–Sun, 3:30 PM start): 27 min dwell (+ >=3 min drive = 30 min baseline)
-    Plus `first_stop_extra_minutes` (+30 min) after the starting home for team gathering time.
+    Plus `first_stop_extra_minutes` (+20 min) after the starting home for team gathering time.
     """
     etas: Dict[int, str] = {}
     if not stops:
