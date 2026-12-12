@@ -118,7 +118,7 @@ def test_registration_unknown_city_matches_nearest_area_by_proximity(monkeypatch
     )
     assert response.status_code == 200
     assert b"Based on proximity" in response.data
-    assert b"Vertical Church (Waukegan)" in response.data
+    assert b"Waukegan" in response.data
     fake_pg.add_stop.assert_called_once()
     kwargs = fake_pg.add_stop.call_args.kwargs
     assert kwargs["date"] == "2026-12-12"
@@ -155,7 +155,7 @@ def test_schedule_displays_2026_areas_and_house_counts(monkeypatch) -> None:
         b"Arlington Heights",
         b"Mundelein",
         b"Elgin",
-        b"Vertical Church (Waukegan)",
+        b"Waukegan",
         b"Hoffman Estates",
         b"Palatine",
         b"Schaumburg",
@@ -640,7 +640,7 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert "2026-12-11" not in web_mod.CAROLS_2026_AREA_MAP
     assert "2026-12-13" not in web_mod.CAROLS_2026_AREA_MAP
     assert "2026-12-16" not in web_mod.CAROLS_2026_AREA_MAP
-    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-12"] == "Vertical Church (Waukegan)"
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-12"] == "Waukegan"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-15"] == "Palatine"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-21"] == "Hoffman Estates"
 
