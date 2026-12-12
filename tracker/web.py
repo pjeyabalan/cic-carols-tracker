@@ -894,7 +894,6 @@ CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-08": "Elgin",
     "2026-12-09": "Buffalo Grove",
     "2026-12-12": "Vertical Church (Waukegan)",
-    "2026-12-13": "Vertical Church (Waukegan)",
     "2026-12-15": "Palatine",
     "2026-12-16": "Schaumburg",
     "2026-12-21": "Hoffman Estates",
@@ -1206,11 +1205,11 @@ def _resolve_mundelein_date() -> str:
 
 
 def _resolve_waukegan_date() -> str:
-    """Place Vertical Church (Waukegan / Gurnee) homes across Sat Dec 12 and Sun Dec 13."""
+    """Place Vertical Church (Waukegan / Gurnee) homes on Sat Dec 12 or Spill Over (Wed Dec 23)."""
     try:
         if len(data_source.get_stops(date="2026-12-12")) < 15:
             return "2026-12-12"
-        return "2026-12-13"
+        return "2026-12-23"
     except Exception:
         return "2026-12-12"
 
