@@ -121,8 +121,8 @@ def test_registration_unknown_city_matches_nearest_area_by_proximity(monkeypatch
     assert b"Vertical Church (Waukegan)" in response.data
     fake_pg.add_stop.assert_called_once()
     kwargs = fake_pg.add_stop.call_args.kwargs
-    assert kwargs["date"] == "2026-12-11"
-    assert kwargs["day"] == "Friday"
+    assert kwargs["date"] == "2026-12-12"
+    assert kwargs["day"] == "Saturday"
 
 
 def test_schedule_displays_2026_areas_and_house_counts(monkeypatch) -> None:
@@ -637,8 +637,10 @@ def test_tracker_split_team_date_also_renders_date_selector(monkeypatch) -> None
 
 def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert "2026-12-02" not in web_mod.CAROLS_2026_AREA_MAP
+    assert "2026-12-11" not in web_mod.CAROLS_2026_AREA_MAP
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-12"] == "Vertical Church (Waukegan)"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-15"] == "Palatine"
-    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-16"] == "Mundelein"
+    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-16"] == "Schaumburg"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-21"] == "Hoffman Estates"
 
     fake_pg = MagicMock(spec=PostgresDataSource)
@@ -659,7 +661,7 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert (d_pal_zip, day_pal_zip) == ("2026-12-15", "Tuesday")
 
     d_mun, day_mun, _ = web_mod._auto_assign_carols_date(city="Mundelein", zipcode="60060")
-    assert (d_mun, day_mun) == ("2026-12-16", "Wednesday")
+    assert (d_mun, day_mun) == ("2026-12-23", "Wednesday")
 
     d_he, day_he, _ = web_mod._auto_assign_carols_date(city="Hoffman Estates", zipcode="60169")
     assert (d_he, day_he) == ("2026-12-21", "Monday")

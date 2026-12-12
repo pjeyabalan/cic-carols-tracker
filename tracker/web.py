@@ -893,11 +893,10 @@ CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-06": "Mundelein",
     "2026-12-08": "Elgin",
     "2026-12-09": "Buffalo Grove",
-    "2026-12-11": "Vertical Church (Waukegan)",
-    "2026-12-12": "Mundelein",
+    "2026-12-12": "Vertical Church (Waukegan)",
     "2026-12-13": "Vertical Church (Waukegan)",
     "2026-12-15": "Palatine",
-    "2026-12-16": "Mundelein",
+    "2026-12-16": "Schaumburg",
     "2026-12-21": "Hoffman Estates",
     "2026-12-22": "Schaumburg",
     "2026-12-23": "Spill Over",
@@ -1197,25 +1196,23 @@ def _resolve_buffalo_grove_date() -> str:
 
 
 def _resolve_mundelein_date() -> str:
-    """Place Mundelein / Hawthorn Woods / Vernon Hills homes across Sun Dec 6 (10), Sat Dec 12 (10), and Wed Dec 16 (8)."""
+    """Place Mundelein / Hawthorn Woods / Vernon Hills homes on Sun Dec 6 (10) or Spill Over (Wed Dec 23)."""
     try:
         if len(data_source.get_stops(date="2026-12-06")) < 10:
             return "2026-12-06"
-        if len(data_source.get_stops(date="2026-12-12")) < 10:
-            return "2026-12-12"
-        return "2026-12-16"
+        return "2026-12-23"
     except Exception:
         return "2026-12-06"
 
 
 def _resolve_waukegan_date() -> str:
-    """Place Vertical Church (Waukegan / Gurnee) homes across Fri Dec 11 and Sun Dec 13."""
+    """Place Vertical Church (Waukegan / Gurnee) homes across Sat Dec 12 and Sun Dec 13."""
     try:
-        if len(data_source.get_stops(date="2026-12-11")) < 5:
-            return "2026-12-11"
+        if len(data_source.get_stops(date="2026-12-12")) < 15:
+            return "2026-12-12"
         return "2026-12-13"
     except Exception:
-        return "2026-12-11"
+        return "2026-12-12"
 
 
 def _auto_assign_carols_date_with_coords(
