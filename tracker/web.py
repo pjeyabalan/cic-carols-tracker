@@ -1416,12 +1416,16 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
         "2025-12-16": "Siva",
         "2025-12-17": "Siva, Sree",
         "2025-12-18": "Pandi, DPS",
+        "2026-12-01": "Siva",
+        "2026-12-04": "Sinduja",
+        "2026-12-05": "Siva",
+        "2026-12-06": "Sree",
+        "2026-12-08": "Pandi",
+        "2026-12-09": "Praveen",
+        "2026-12-12": "Sree",
     }
-    guitar_roster = ["Jhonie", "Manoj"]
-    percussion_roster = ["Jackson", "Merlin"]
-    santa_roster = ["Siva", "Praveen", "Pandi", "Benny"]
     schedule_blocks = []
-    for idx, planned_date in enumerate(dates):
+    for planned_date in dates:
         day_name = planned_date.strftime("%A")
         iso_date = planned_date.strftime("%Y-%m-%d")
         try:
@@ -1429,9 +1433,7 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
         except TypeError:
             stops = [s for s in data_source.get_stops(day=day_name) if not _is_christmas_rsvp(s)]
         annotated = _annotate_stops(stops, reference_time)
-        guitar_name = guitar_roster[idx % len(guitar_roster)]
-        percussion_name = percussion_roster[idx % len(percussion_roster)]
-        santa_name = santa_map.get(iso_date) or santa_roster[idx % len(santa_roster)]
+        santa_name = santa_map.get(iso_date) or "TBD"
         schedule_blocks.append(
             {
                 "id": iso_date,
@@ -1440,8 +1442,8 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
                 "day": day_name,
                 "date": iso_date,
                 "city": city_labels.get(iso_date),
-                "guitar": guitar_name,
-                "percussion": percussion_name,
+                "guitar": None,
+                "percussion": None,
                 "santa": santa_name,
                 "count": len(annotated),
                 "stops": annotated,
