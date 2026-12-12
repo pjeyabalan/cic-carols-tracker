@@ -895,7 +895,6 @@ CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-09": "Buffalo Grove",
     "2026-12-12": "Vertical Church (Waukegan)",
     "2026-12-15": "Palatine",
-    "2026-12-16": "Schaumburg",
     "2026-12-21": "Hoffman Estates",
     "2026-12-22": "Schaumburg",
     "2026-12-23": "Spill Over",

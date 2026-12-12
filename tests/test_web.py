@@ -639,9 +639,9 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert "2026-12-02" not in web_mod.CAROLS_2026_AREA_MAP
     assert "2026-12-11" not in web_mod.CAROLS_2026_AREA_MAP
     assert "2026-12-13" not in web_mod.CAROLS_2026_AREA_MAP
+    assert "2026-12-16" not in web_mod.CAROLS_2026_AREA_MAP
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-12"] == "Vertical Church (Waukegan)"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-15"] == "Palatine"
-    assert web_mod.CAROLS_2026_AREA_MAP["2026-12-16"] == "Schaumburg"
     assert web_mod.CAROLS_2026_AREA_MAP["2026-12-21"] == "Hoffman Estates"
 
     fake_pg = MagicMock(spec=PostgresDataSource)
