@@ -335,6 +335,89 @@ def _build_tracker_date_options(
     return options
 
 
+_TEAM1_TAGS = {"TEAM1", "TEAM 1", "TEAMA", "TEAM A"}
+_TEAM2_TAGS = {"TEAM2", "TEAM 2", "TEAMB", "TEAM B"}
+_TEAM_AB_TAGS = {"TEAMA", "TEAM A", "TEAMB", "TEAM B"}
+_SHARED_START_TAGS = {"BOTH_START", "BOTH START", "SHARED_START", "SHARED START", "START", "TEAM_START", "COMBINED_START"}
+_SHARED_END_TAGS = {"BOTH_END", "BOTH END", "SHARED_END", "SHARED END", "END", "TEAM_END", "COMBINED_END"}
+
+
+def _has_two_teams(stops: Iterable[CarolsStop]) -> bool:
+    for s in stops:
+        ref = (s.referral or "").strip().upper()
+        if ref in _TEAM1_TAGS or ref in _TEAM2_TAGS:
+            return True
+    return False
+
+
+def _team_display_label(referral: Optional[str]) -> Optional[str]:
+    ref = (referral or "").strip().upper()
+    if ref in {"TEAMA", "TEAM A"}:
+        return "TEAM A"
+    if ref in {"TEAMB", "TEAM B"}:
+        return "TEAM B"
+    if ref in {"TEAM1", "TEAM 1"}:
+        return "TEAM 1"
+    if ref in {"TEAM2", "TEAM 2"}:
+        return "TEAM 2"
+    if ref in _SHARED_START_TAGS:
+        return "BOTH TEAMS · START"
+    if ref in _SHARED_END_TAGS:
+        return "BOTH TEAMS · END"
+    return None
+
+
+def _partition_two_team_stops(stops: Iterable[CarolsStop]) -> dict:
+    """Split a night's stops into shared_start, team1, team2, and shared_end/others."""
+    team1: list[CarolsStop] = []
+    team2: list[CarolsStop] = []
+    explicit_start: list[CarolsStop] = []
+    explicit_end: list[CarolsStop] = []
+    untagged: list[CarolsStop] = []
+    use_ab_labels = False
+
+    for s in stops:
+        ref = (s.referral or "").strip().upper()
+        if ref in _TEAM_AB_TAGS:
+            use_ab_labels = True
+        if ref in _TEAM1_TAGS:
+            team1.append(s)
+        elif ref in _TEAM2_TAGS:
+            team2.append(s)
+        elif ref in _SHARED_START_TAGS:
+            explicit_start.append(s)
+        elif ref in _SHARED_END_TAGS:
+            explicit_end.append(s)
+        else:
+            untagged.append(s)
+
+    team1_sorted = sorted(team1, key=_sort_key)
+    team2_sorted = sorted(team2, key=_sort_key)
+
+    # Infer start vs end for untagged stops by comparing visit_order against team stops
+    team_orders = [s.visit_order for s in (team1_sorted + team2_sorted) if s.visit_order is not None]
+    min_team_order = min(team_orders) if team_orders else None
+    inferred_start: list[CarolsStop] = []
+    inferred_end: list[CarolsStop] = []
+    for s in untagged:
+        if min_team_order is not None and s.visit_order is not None and s.visit_order < min_team_order:
+            inferred_start.append(s)
+        else:
+            inferred_end.append(s)
+
+    shared_start = sorted(explicit_start + inferred_start, key=_sort_key)
+    others = sorted(explicit_end + inferred_end, key=_sort_key)
+    return {
+        "shared_start": shared_start,
+        "team1": team1_sorted,
+        "team2": team2_sorted,
+        "others": others,
+        "others_target": "team1" if len(team1_sorted) >= len(team2_sorted) else "team2",
+        "team1_label": "TEAM A" if use_ab_labels else "TEAM 1",
+        "team2_label": "TEAM B" if use_ab_labels else "TEAM 2",
+    }
+
+
 @app.route("/tracker")
 def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
     today_dt = _now_local()
@@ -370,23 +453,7 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         except TypeError:
             stops = [s for s in data_source.get_stops(day=effective_day_name) if not _is_christmas_rsvp(s)]
 
-        team1: list[CarolsStop] = []
-        team2: list[CarolsStop] = []
-        others: list[CarolsStop] = []
-        for s in stops:
-            ref = (s.referral or "").strip().upper()
-            if ref == "TEAM1":
-                team1.append(s)
-            elif ref == "TEAM2":
-                team2.append(s)
-            else:
-                others.append(s)
-
-        team1_sorted = sorted(team1, key=_sort_key)
-        team2_sorted = sorted(team2, key=_sort_key)
-        others_sorted = sorted(others, key=_sort_key)
-        others_target = "team1" if len(team1_sorted) >= len(team2_sorted) else "team2"
-
+        split_ctx = _partition_two_team_stops(stops)
         return render_template(
             "tracker_special.html",
             date_iso=effective_date,
@@ -395,10 +462,7 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
             scheduled_dates=scheduled_dates,
             today_iso=iso_today,
             is_today=is_today,
-            team1=team1_sorted,
-            team2=team2_sorted,
-            others=others_sorted,
-            others_target=others_target,
+            **split_ctx,
         )
 
     day = request.args.get("day")
@@ -425,18 +489,13 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
             if not _is_christmas_rsvp(s)
         ]
 
-    # Auto-render two-team view if any night was split into TEAM1 / TEAM2 (e.g., 2026-12-11)
+    # Auto-render two-team view if any night was split into TEAM A / TEAM B or TEAM1 / TEAM2
     if (
         using_postgres
         and request.args.get("view") != "single"
-        and any((s.referral or "").strip().upper() in {"TEAM1", "TEAM2"} for s in stops)
+        and _has_two_teams(stops)
     ):
-        team1_stops = sorted([s for s in stops if (s.referral or "").strip().upper() == "TEAM1"], key=_sort_key)
-        team2_stops = sorted([s for s in stops if (s.referral or "").strip().upper() == "TEAM2"], key=_sort_key)
-        other_stops = sorted(
-            [s for s in stops if (s.referral or "").strip().upper() not in {"TEAM1", "TEAM2"}],
-            key=_sort_key,
-        )
+        split_ctx = _partition_two_team_stops(stops)
         return render_template(
             "tracker_special.html",
             date_iso=target_date,
@@ -445,10 +504,7 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
             scheduled_dates=scheduled_dates,
             today_iso=iso_today,
             is_today=is_today,
-            team1=team1_stops,
-            team2=team2_stops,
-            others=other_stops,
-            others_target="team1" if len(team1_stops) >= len(team2_stops) else "team2",
+            **split_ctx,
         )
 
     reference_time = today_dt
@@ -530,23 +586,7 @@ def tracker_special() -> str:
     except TypeError:
         stops = [s for s in data_source.get_stops(day=selected_obj.strftime("%A")) if not _is_christmas_rsvp(s)]
 
-    team1: list[CarolsStop] = []
-    team2: list[CarolsStop] = []
-    others: list[CarolsStop] = []
-    for s in stops:
-        ref = (s.referral or "").strip().upper()
-        if ref == "TEAM1":
-            team1.append(s)
-        elif ref == "TEAM2":
-            team2.append(s)
-        else:
-            others.append(s)
-
-    team1_sorted = sorted(team1, key=_sort_key)
-    team2_sorted = sorted(team2, key=_sort_key)
-    others_sorted = sorted(others, key=_sort_key)
-    others_target = "team1" if len(team1_sorted) >= len(team2_sorted) else "team2"
-
+    split_ctx = _partition_two_team_stops(stops)
     return render_template(
         "tracker_special.html",
         date_iso=date_iso,
@@ -555,10 +595,7 @@ def tracker_special() -> str:
         scheduled_dates=scheduled_dates,
         today_iso=iso_today,
         is_today=(date_iso == iso_today),
-        team1=team1_sorted,
-        team2=team2_sorted,
-        others=others_sorted,
-        others_target=others_target,
+        **split_ctx,
     )
 
 
@@ -1738,6 +1775,13 @@ def _build_schedule_xlsx(schedule_blocks: list[dict], season_year: int) -> bytes
                     if addr
                     else ""
                 )
+                team_tag = _team_display_label(stop.referral)
+                note_raw = (stop.prayer_request or "").strip()
+                notes_display = (
+                    f"{team_tag} · {note_raw}"
+                    if (team_tag and note_raw)
+                    else (team_tag or note_raw)
+                )
                 row_vals = [
                     pos,
                     stop.name or "",
@@ -1745,7 +1789,7 @@ def _build_schedule_xlsx(schedule_blocks: list[dict], season_year: int) -> bytes
                     (stop.contact_number or "").strip(),
                     (getattr(stop, "email_id", None) or "").strip(),
                     "Yes" if is_visited else "Pending",
-                    (stop.prayer_request or "").strip(),
+                    notes_display,
                     "Open Map" if maps_url else "",
                 ]
                 fill = visited_fill if is_visited else (zebra_fill if pos % 2 == 0 else None)
@@ -1879,12 +1923,19 @@ def export_schedule() -> Response:
             else:
                 for pos, entry in enumerate(stops, 1):
                     stop = entry.stop
+                    team_tag = _team_display_label(stop.referral)
+                    note_raw = (stop.prayer_request or "").strip()
+                    notes_display = (
+                        f"{team_tag} · {note_raw}"
+                        if (team_tag and note_raw)
+                        else (team_tag or note_raw)
+                    )
                     writer.writerow(
                         [
                             str(pos),
                             stop.name or "",
                             _format_stop_address(stop),
-                            (stop.prayer_request or "").strip(),
+                            notes_display,
                         ]
                     )
         return Response(
@@ -1908,8 +1959,10 @@ def export_schedule() -> Response:
             for pos, entry in enumerate(stops, 1):
                 stop = entry.stop
                 addr = _format_stop_address(stop) or "Address TBD"
+                team_tag = _team_display_label(stop.referral)
                 note = (stop.prayer_request or "").strip()
-                name_line = f"{pos}. {stop.name}" + (f" [{note}]" if note else "")
+                tags = " · ".join(p for p in [team_tag, note] if p)
+                name_line = f"{pos}. {stop.name}" + (f" [{tags}]" if tags else "")
                 lines.append(name_line)
                 lines.append(f"   {addr}")
         lines.append("")
@@ -2086,7 +2139,9 @@ def api_optimize_schedule():
 
 @app.route("/api/schedule/split_teams", methods=["POST"])
 def api_split_teams():
-    """Partition a large Carols night into two balanced spatial clusters (TEAM1, TEAM2) with 2-Opt routes."""
+    """Partition a large Carols night into two balanced spatial clusters (TEAM1/TEAM2 or TEAM A/TEAM B)
+    with optional shared Start & End homes and 2-Opt routes.
+    """
     using_postgres = isinstance(data_source, PostgresDataSource)
     if not using_postgres:
         return jsonify({"ok": False, "error": "Team splitting requires DATABASE_URL or PG_DSN."}), 400
@@ -2100,39 +2155,79 @@ def api_split_teams():
         except ValueError:
             return jsonify({"ok": False, "error": "Invalid date format (use YYYY-MM-DD)"}), 400
 
+        raw_first = payload.get("lock_first_id")
+        lock_first_id = (
+            int(str(raw_first).strip())
+            if raw_first is not None and str(raw_first).strip().isdigit()
+            else None
+        )
+        raw_last = payload.get("lock_last_id")
+        lock_last_id = (
+            int(str(raw_last).strip())
+            if raw_last is not None and str(raw_last).strip().isdigit()
+            else None
+        )
+        if lock_first_id is not None and lock_last_id is not None and lock_first_id == lock_last_id:
+            return jsonify({"ok": False, "error": "Start house and End house must be different homes."}), 400
+
+        style = (payload.get("team_style") or "").strip().upper()
+        tag1 = "TEAM A" if style in {"AB", "A/B", "TEAMA"} else "TEAM1"
+        tag2 = "TEAM B" if style in {"AB", "A/B", "TEAMA"} else "TEAM2"
+
         stops = data_source.get_stops(date=date_val)
         if len(stops) < 2:
             return jsonify({"ok": False, "error": "Need at least 2 houses on this date to split into 2 teams."}), 400
 
         geocoded = _ensure_stops_geocoded(sorted(stops, key=_sort_key))
-        team1, team2 = cluster_two_teams(geocoded)
+        start_stop = next((s for s in geocoded if lock_first_id is not None and s.id == lock_first_id), None)
+        end_stop = next((s for s in geocoded if lock_last_id is not None and s.id == lock_last_id), None)
+        team1, team2 = cluster_two_teams(
+            geocoded,
+            lock_first_id=lock_first_id,
+            lock_last_id=lock_last_id,
+        )
 
         order_val = 10
         team1_ids: list[int] = []
         team2_ids: list[int] = []
+        if start_stop is not None and start_stop.id is not None:
+            data_source.update_stop_by_id(start_stop.id, {"referral": "BOTH_START", "visit_order": order_val})
+            order_val += 10
         for s in team1:
             if s.id is not None:
-                data_source.update_stop_by_id(s.id, {"referral": "TEAM1", "visit_order": order_val})
+                data_source.update_stop_by_id(s.id, {"referral": tag1, "visit_order": order_val})
                 team1_ids.append(s.id)
                 order_val += 10
         for s in team2:
             if s.id is not None:
-                data_source.update_stop_by_id(s.id, {"referral": "TEAM2", "visit_order": order_val})
+                data_source.update_stop_by_id(s.id, {"referral": tag2, "visit_order": order_val})
                 team2_ids.append(s.id)
                 order_val += 10
+        if end_stop is not None and end_stop.id is not None:
+            data_source.update_stop_by_id(end_stop.id, {"referral": "BOTH_END", "visit_order": order_val})
 
         event_bus.publish(
             "teams_split",
-            {"date": date_val, "team1_ids": team1_ids, "team2_ids": team2_ids},
+            {
+                "date": date_val,
+                "team1_ids": team1_ids,
+                "team2_ids": team2_ids,
+                "lock_first_id": lock_first_id,
+                "lock_last_id": lock_last_id,
+            },
         )
         return jsonify(
             {
                 "ok": True,
                 "date": date_val,
+                "team1_label": tag1,
+                "team2_label": tag2,
                 "team1_count": len(team1_ids),
                 "team2_count": len(team2_ids),
                 "team1_ids": team1_ids,
                 "team2_ids": team2_ids,
+                "lock_first_id": lock_first_id,
+                "lock_last_id": lock_last_id,
             }
         )
     except Exception as exc:

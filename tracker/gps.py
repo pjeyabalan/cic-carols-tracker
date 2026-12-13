@@ -240,15 +240,35 @@ def optimize_route_2opt(
     return optimized_stops, round(baseline_miles, 2), round(optimized_miles, 2)
 
 
-def cluster_two_teams(stops: List[CarolsStop]) -> Tuple[List[CarolsStop], List[CarolsStop]]:
-    """Partition stops into two geographically cohesive, size-balanced teams (TEAM1, TEAM2)
+def cluster_two_teams(
+    stops: List[CarolsStop],
+    *,
+    lock_first_id: Optional[int] = None,
+    lock_last_id: Optional[int] = None,
+) -> Tuple[List[CarolsStop], List[CarolsStop]]:
+    """Partition stops into two geographically cohesive, distance- & size-balanced teams
     and optimize each team's route via 2-Opt TSP.
-    """
-    if len(stops) <= 1:
-        return list(stops), []
 
-    coords = [resolve_stop_coordinate(s) for s in stops]
-    n = len(stops)
+    When `lock_first_id` and/or `lock_last_id` are supplied, those shared start/end homes are
+    excluded from the returned per-team lists and used as fixed route anchors (Start -> Team -> End)
+    so both teams travel short, roughly equal distances between the shared start and end homes.
+    """
+    start_stop: Optional[CarolsStop] = None
+    end_stop: Optional[CarolsStop] = None
+    working: List[CarolsStop] = []
+    for s in stops:
+        if lock_first_id is not None and s.id == lock_first_id and start_stop is None:
+            start_stop = s
+        elif lock_last_id is not None and s.id == lock_last_id and end_stop is None:
+            end_stop = s
+        else:
+            working.append(s)
+
+    if len(working) <= 1:
+        return list(working), []
+
+    coords = [resolve_stop_coordinate(s) for s in working]
+    n = len(working)
 
     # Pick the two mutually farthest stops as initial centroids
     best_pair = (0, 1)
@@ -307,10 +327,66 @@ def cluster_two_teams(stops: List[CarolsStop]) -> Tuple[List[CarolsStop], List[C
                 longitude=sum(p.longitude for p in g2) / len(g2),
             )
 
-    team1_raw = [stops[i] for i in range(n) if assignments[i] == 0]
-    team2_raw = [stops[i] for i in range(n) if assignments[i] == 1]
-    team1_opt, _, _ = optimize_route_2opt(team1_raw)
-    team2_opt, _, _ = optimize_route_2opt(team2_raw)
+    def _optimize_with_anchors(team_stops: List[CarolsStop]) -> Tuple[List[CarolsStop], float]:
+        if not team_stops:
+            return [], 0.0
+        anchored: List[CarolsStop] = []
+        if start_stop is not None:
+            anchored.append(start_stop)
+        anchored.extend(team_stops)
+        if end_stop is not None:
+            anchored.append(end_stop)
+        opt_all, _, miles = optimize_route_2opt(
+            anchored,
+            lock_first_id=start_stop.id if start_stop is not None else None,
+            lock_last_id=end_stop.id if end_stop is not None else None,
+        )
+        lo = 1 if start_stop is not None else 0
+        hi = len(opt_all) - 1 if end_stop is not None else len(opt_all)
+        return opt_all[lo:hi], miles
+
+    team1_raw = [working[i] for i in range(n) if assignments[i] == 0]
+    team2_raw = [working[i] for i in range(n) if assignments[i] == 1]
+    team1_opt, miles1 = _optimize_with_anchors(team1_raw)
+    team2_opt, miles2 = _optimize_with_anchors(team2_raw)
+
+    # When shared anchors are active, refine with single-stop moves/swaps to equalize distance & shorten travel
+    if start_stop is not None or end_stop is not None:
+        def _score(t1: List[CarolsStop], m1: float, t2: List[CarolsStop], m2: float) -> float:
+            return (m1 + m2) + 1.25 * abs(m1 - m2) + 0.5 * abs(len(t1) - len(t2))
+
+        best_t1, best_m1 = team1_opt, miles1
+        best_t2, best_m2 = team2_opt, miles2
+        best_sc = _score(best_t1, best_m1, best_t2, best_m2)
+
+        for _ in range(8):
+            improved = False
+            # Try moving one stop from the longer/larger team to the other
+            for src_is_1 in (True, False):
+                src = best_t1 if src_is_1 else best_t2
+                dst = best_t2 if src_is_1 else best_t1
+                if len(src) <= 1 or (len(dst) + 1) - (len(src) - 1) > 2:
+                    continue
+                for idx in range(len(src)):
+                    cand_src = src[:idx] + src[idx + 1 :]
+                    cand_dst = dst + [src[idx]]
+                    if src_is_1:
+                        c1_opt, cm1 = _optimize_with_anchors(cand_src)
+                        c2_opt, cm2 = _optimize_with_anchors(cand_dst)
+                    else:
+                        c1_opt, cm1 = _optimize_with_anchors(cand_dst)
+                        c2_opt, cm2 = _optimize_with_anchors(cand_src)
+                    sc = _score(c1_opt, cm1, c2_opt, cm2)
+                    if sc + 1e-4 < best_sc:
+                        best_t1, best_m1, best_t2, best_m2, best_sc = c1_opt, cm1, c2_opt, cm2, sc
+                        improved = True
+                        break
+                if improved:
+                    break
+            if not improved:
+                break
+        team1_opt, team2_opt = best_t1, best_t2
+
     return team1_opt, team2_opt
 
 

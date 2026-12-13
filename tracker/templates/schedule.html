@@ -478,6 +478,21 @@
       }
       .status-chip.status-pending { color: #b91c1c; border: 1px solid rgba(239, 68, 68, 0.35); }
       .status-chip.status-done { color: #15803d; border: 1px solid rgba(22, 163, 74, 0.3); }
+      .team-badge {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 0.25rem;
+        padding: 0.22rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+      }
+      .team-badge.team-a { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+      .team-badge.team-b { background: #fdf2f8; color: #be185d; border: 1px solid #fbcfe8; }
+      .team-badge.team-start { background: #ecfdf5; color: #15803d; border: 1px solid #86efac; }
+      .team-badge.team-end { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
       .placeholder {
         color: #475569;
         font-size: 0.95rem;
@@ -750,6 +765,16 @@
               </div>
               {% endif %}
               <p class="house-name">{{ entry.stop.name }}</p>
+              {% set ref_u = (entry.stop.referral or '') | trim | upper %}
+              {% if ref_u in ['TEAM A', 'TEAMA', 'TEAM1', 'TEAM 1'] %}
+              <span class="team-badge team-a">{{ 'TEAM A' if 'A' in ref_u else 'TEAM 1' }}</span>
+              {% elif ref_u in ['TEAM B', 'TEAMB', 'TEAM2', 'TEAM 2'] %}
+              <span class="team-badge team-b">{{ 'TEAM B' if 'B' in ref_u else 'TEAM 2' }}</span>
+              {% elif ref_u in ['BOTH_START', 'BOTH START', 'SHARED_START', 'SHARED START', 'START', 'TEAM_START', 'COMBINED_START'] %}
+              <span class="team-badge team-start">🚩 Starting Home · Both Teams</span>
+              {% elif ref_u in ['BOTH_END', 'BOTH END', 'SHARED_END', 'SHARED END', 'END', 'TEAM_END', 'COMBINED_END'] %}
+              <span class="team-badge team-end">🏁 Final Home · Both Teams</span>
+              {% endif %}
               <span class="status-chip {{ entry.css_class }}">{{ entry.badge }}</span>
               {% if using_postgres and entry.stop.id is not none and not block.is_unscheduled %}
               <div class="pin-role-bar" data-date="{{ block.date }}" data-id="{{ entry.stop.id }}">

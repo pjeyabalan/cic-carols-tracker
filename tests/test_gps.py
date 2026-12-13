@@ -110,6 +110,26 @@ def test_cluster_two_teams_balanced_and_geographically_separated() -> None:
     assert t1_prefixes != t2_prefixes
 
 
+def test_cluster_two_teams_with_shared_start_and_end_homes() -> None:
+    stops = [
+        _make_stop("Shared Start", stop_id=17, lat=42.084, lon=-88.013),
+        _make_stop("Shared End", stop_id=26, lat=42.081, lon=-88.042),
+        _make_stop("NE-1", stop_id=1, lat=42.133, lon=-88.009),
+        _make_stop("NE-2", stop_id=2, lat=42.134, lon=-88.006),
+        _make_stop("NE-3", stop_id=3, lat=42.142, lon=-88.010),
+        _make_stop("SW-1", stop_id=4, lat=42.060, lon=-88.036),
+        _make_stop("SW-2", stop_id=5, lat=42.070, lon=-88.050),
+        _make_stop("SW-3", stop_id=6, lat=42.083, lon=-88.060),
+    ]
+    team_a, team_b = cluster_two_teams(stops, lock_first_id=17, lock_last_id=26)
+    a_ids = {s.id for s in team_a}
+    b_ids = {s.id for s in team_b}
+    assert 17 not in a_ids and 17 not in b_ids
+    assert 26 not in a_ids and 26 not in b_ids
+    assert a_ids | b_ids == {1, 2, 3, 4, 5, 6}
+    assert abs(len(team_a) - len(team_b)) <= 1
+
+
 def test_forecast_dynamic_etas_generates_live_arrival_estimates() -> None:
     stops = [
         _make_stop("Visited Home", stop_id=1, lat=42.16, lon=-87.96, visited=True),

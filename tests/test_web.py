@@ -795,6 +795,148 @@ def test_schedule_export_xlsx_multi_sheet_workbook(monkeypatch) -> None:
     assert rsvp_ws["C3"].value == 3
 
 
+def test_tracker_team_a_team_b_with_shared_start_and_end_homes(monkeypatch) -> None:
+    from datetime import datetime
+
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    monkeypatch.setattr(web_mod, "_now_local", lambda: datetime(2026, 12, 15, 18, 0, 0))
+
+    stops = [
+        CarolsStop(
+            id=17,
+            name="Bro. Prabhu & Sis. Jeni",
+            family_members=[],
+            address="3205 Trillium Cir, Rolling Meadows, IL",
+            zipcode="60008",
+            date="2026-12-15",
+            day="Tuesday",
+            visit_order=10,
+            address_visited=False,
+            referral="BOTH_START",
+        ),
+        CarolsStop(
+            id=252,
+            name="Julie Gedgaud",
+            family_members=[],
+            address="610 N William, Palatine, IL",
+            zipcode="60067",
+            date="2026-12-15",
+            day="Tuesday",
+            visit_order=20,
+            address_visited=False,
+            referral="TEAM A",
+        ),
+        CarolsStop(
+            id=16,
+            name="Bro. Jackson & Zeno",
+            family_members=[],
+            address="1724 Locust Pl, Apt 310, Schaumburg, IL",
+            zipcode="60173",
+            date="2026-12-15",
+            day="Tuesday",
+            visit_order=120,
+            address_visited=False,
+            referral="TEAM B",
+        ),
+        CarolsStop(
+            id=26,
+            name="Bro. Sree & Shobana",
+            family_members=[],
+            address="4724 Burr Oak Ct, Palatine, IL",
+            zipcode="60067",
+            date="2026-12-15",
+            day="Tuesday",
+            visit_order=220,
+            address_visited=False,
+            referral="BOTH_END",
+        ),
+    ]
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        stops if date in (None, "2026-12-15") else []
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    resp = client.get("/tracker?date=2026-12-15")
+    assert resp.status_code == 200
+    html = resp.data.decode("utf-8")
+    assert "Starting Home — Both Teams" in html
+    assert "TEAM A" in html
+    assert "TEAM B" in html
+    assert "Final Home — Both Teams" in html
+    assert html.index("Bro. Prabhu &amp; Sis. Jeni") < html.index("TEAM A")
+    assert html.index("TEAM B") < html.index("Bro. Sree &amp; Shobana")
+    # While Starting Home is unvisited, ONLY the Starting Home twinkles as current-pending
+    assert html.count('class="card pending current-pending"') == 1
+
+    # Once Starting Home is visited, both Team A and Team B first stops twinkle simultaneously
+    stops[0] = CarolsStop(
+        id=17,
+        name="Bro. Prabhu & Sis. Jeni",
+        family_members=[],
+        address="3205 Trillium Cir, Rolling Meadows, IL",
+        zipcode="60008",
+        date="2026-12-15",
+        day="Tuesday",
+        visit_order=10,
+        address_visited=True,
+        referral="BOTH_START",
+    )
+    resp2 = client.get("/tracker?date=2026-12-15")
+    assert resp2.status_code == 200
+    assert resp2.data.decode("utf-8").count('class="card pending current-pending"') == 2
+
+    # Also verify /schedule renders badges and TXT export includes team labels
+    sched_resp = client.get("/schedule")
+    assert sched_resp.status_code == 200
+    sched_html = sched_resp.data.decode("utf-8")
+    assert "Starting Home · Both Teams" in sched_html
+    assert "Final Home · Both Teams" in sched_html
+    assert "team-badge team-a" in sched_html
+    assert "team-badge team-b" in sched_html
+
+    txt_resp = client.get("/schedule/export?format=txt&date=2026-12-15")
+    assert txt_resp.status_code == 200
+    txt = txt_resp.data.decode("utf-8")
+    assert "[BOTH TEAMS · START]" in txt
+    assert "[TEAM A]" in txt
+    assert "[TEAM B]" in txt
+    assert "[BOTH TEAMS · END]" in txt
+
+
+def test_api_split_teams_supports_shared_start_end_and_team_ab(monkeypatch) -> None:
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.return_value = [
+        CarolsStop(id=17, name="Start", family_members=[], address="Start St, IL", latitude=42.084, longitude=-88.013),
+        CarolsStop(id=26, name="End", family_members=[], address="End St, IL", latitude=42.081, longitude=-88.042),
+        CarolsStop(id=1, name="NE-1", family_members=[], address="1 NE, IL", latitude=42.133, longitude=-88.009),
+        CarolsStop(id=2, name="NE-2", family_members=[], address="2 NE, IL", latitude=42.142, longitude=-88.010),
+        CarolsStop(id=3, name="SW-1", family_members=[], address="1 SW, IL", latitude=42.060, longitude=-88.036),
+        CarolsStop(id=4, name="SW-2", family_members=[], address="2 SW, IL", latitude=42.070, longitude=-88.050),
+    ]
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+    resp = client.post(
+        "/api/schedule/split_teams",
+        json={"date": "2026-12-15", "lock_first_id": 17, "lock_last_id": 26, "team_style": "AB"},
+    )
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["ok"] is True
+    assert data["team1_label"] == "TEAM A"
+    assert data["team2_label"] == "TEAM B"
+    assert data["team1_count"] == 2
+    assert data["team2_count"] == 2
+    calls = {call.args[0]: call.args[1] for call in fake_pg.update_stop_by_id.call_args_list}
+    assert calls[17]["referral"] == "BOTH_START"
+    assert calls[17]["visit_order"] == 10
+    assert calls[26]["referral"] == "BOTH_END"
+    assert calls[26]["visit_order"] == 60
+    assert {calls[i]["referral"] for i in (1, 2, 3, 4)} == {"TEAM A", "TEAM B"}
+
+
 
 
 
