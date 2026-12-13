@@ -1566,7 +1566,7 @@ def export_schedule() -> Response:
                 writer.writerow(["", "No houses scheduled yet", "", ""])
             else:
                 for pos, entry in enumerate(stops, 1):
-                    stop = entry["stop"]
+                    stop = entry.stop
                     writer.writerow(
                         [
                             str(pos),
@@ -1594,7 +1594,7 @@ def export_schedule() -> Response:
             lines.append("  (No houses scheduled yet)")
         else:
             for pos, entry in enumerate(stops, 1):
-                stop = entry["stop"]
+                stop = entry.stop
                 addr = _format_stop_address(stop) or "Address TBD"
                 note = (stop.prayer_request or "").strip()
                 name_line = f"{pos}. {stop.name}" + (f" [{note}]" if note else "")
