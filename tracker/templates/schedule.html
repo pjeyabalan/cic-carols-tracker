@@ -42,35 +42,6 @@
         gap: 0.7rem;
         margin-bottom: 1rem;
       }
-      .search-bar {
-        display: flex;
-        align-items: center;
-        gap: 0.6rem;
-        flex-wrap: wrap;
-        margin-bottom: 1rem;
-      }
-      .search-bar input {
-        flex: 1;
-        min-width: 200px;
-        padding: 0.65rem 0.85rem;
-        border-radius: 999px;
-        border: 1px solid rgba(15, 23, 42, 0.2);
-        font-size: 0.95rem;
-      }
-      .search-bar button {
-        border: none;
-        border-radius: 999px;
-        padding: 0.65rem 1rem;
-        background: #2563eb;
-        color: #fff;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .search-feedback {
-        font-size: 0.85rem;
-        color: #475569;
-        margin-bottom: 0.5rem;
-      }
       .date-pill {
         border: 2px solid rgba(15, 23, 42, 0.14);
         border-radius: 1.1rem;
@@ -545,12 +516,6 @@
           {% endif %}
         </p>
       </div>
-      <form class="search-bar" id="search-form">
-        <label for="search-term" class="sr-only">Search by family name</label>
-        <input id="search-term" name="search" type="search" placeholder="Search by family first name" />
-        <button type="submit">Find date</button>
-      </form>
-      <p class="search-feedback" id="search-feedback">Type a family's first name to highlight the scheduled date.</p>
       <div class="date-strip">
         {% for block in schedule_blocks %}
           <div class="date-pill-wrap">
@@ -858,16 +823,6 @@
       (() => {
         const buttons = Array.from(document.querySelectorAll('.date-pill'));
         const panels = Array.from(document.querySelectorAll('.date-panel'));
-        const searchForm = document.querySelector('#search-form');
-        const searchInput = document.querySelector('#search-term');
-        const feedback = document.querySelector('#search-feedback');
-        const clearMatches = () => {
-          panels.forEach(panel => panel.classList.remove('matched'));
-          buttons.forEach(btn => btn.classList.remove('match'));
-          document.querySelectorAll('.house-card').forEach(card => {
-            card.classList.remove('highlighted', 'hidden');
-          });
-        };
         if (!buttons.length) return;
         const activate = (id) => {
           buttons.forEach(btn => btn.classList.toggle('active', btn.dataset.target === id));
@@ -875,7 +830,6 @@
         };
         buttons.forEach(btn => {
           btn.addEventListener('click', () => {
-            clearMatches();
             activate(btn.dataset.target);
           });
         });
@@ -905,52 +859,6 @@
           } else {
             activate(buttons[0].dataset.target);
           }
-        }
-        if (searchForm && searchInput && feedback) {
-          const findMatch = (query) => {
-            const normalized = query.toLowerCase();
-            for (const panel of panels) {
-              for (const nameEl of panel.querySelectorAll('.house-name')) {
-                const firstName = (nameEl.textContent || '').split(/\s+/)[0].toLowerCase();
-                if (firstName === normalized) {
-                  return { panelId: panel.id.replace('panel-', ''), label: nameEl.textContent };
-                }
-              }
-            }
-            return null;
-          };
-          searchForm.addEventListener('submit', (event) => {
-            event.preventDefault();
-            const term = searchInput.value.trim();
-            if (!term) {
-              feedback.textContent = 'Please enter a first name to search.';
-              return;
-            }
-            const match = findMatch(term);
-            clearMatches();
-            if (match) {
-              const targetButton = buttons.find(btn => btn.dataset.target === match.panelId);
-              targetButton?.classList.add('match');
-              const targetPanel = document.getElementById(`panel-${match.panelId}`);
-              targetPanel?.classList.add('matched');
-              activate(match.panelId);
-              targetButton?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              const cards = Array.from(targetPanel?.querySelectorAll('.house-card') || []);
-              cards.forEach(card => {
-                if (card.querySelector('.house-name')?.textContent?.trim() === match.label) {
-                  card.classList.add('highlighted');
-                } else {
-                  card.classList.add('hidden');
-                }
-              });
-              const pillDate = targetButton?.querySelector('.pill-date')?.textContent?.trim() || '';
-              const pillArea = targetButton?.querySelector('.area-name')?.textContent?.trim() || '';
-              const pillLabel = [pillDate, pillArea].filter(Boolean).join(' · ') || targetButton?.textContent?.trim() || '';
-              feedback.textContent = `Showing ${match.label} scheduled on ${pillLabel}.`;
-            } else {
-              feedback.textContent = 'No family found with that first name.';
-            }
-          });
         }
 
         // Toggle visited via AJAX
