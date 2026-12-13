@@ -722,7 +722,7 @@
                 {% endfor %}
               </select>
               {% if block.stops|length > 20 %}
-              <button type="button" class="reorder-btn split-teams-btn" data-split-date="{{ block.date }}" title="Split houses geographically into Team 1 & Team 2">Split 2 Teams</button>
+              <button type="button" class="reorder-btn split-teams-btn" data-split-date="{{ block.date }}" disabled aria-disabled="true" style="opacity:0.5; cursor:not-allowed;" title="Split 2 Teams is temporarily disabled">Split 2 Teams (Disabled)</button>
               {% endif %}
               {% endif %}
             </div>
@@ -1230,8 +1230,10 @@
         });
 
         // Split 2 Teams (Balanced Spatial K-Means + 2-Opt TSP)
+        const SPLIT_TEAMS_DISABLED = true;
         document.querySelectorAll('.split-teams-btn[data-split-date]').forEach(btn => {
           btn.addEventListener('click', async () => {
+            if (SPLIT_TEAMS_DISABLED) return;
             const date = btn.getAttribute('data-split-date');
             if (!confirm('Split this night geographically into Team 1 and Team 2 and optimize each team route?')) return;
             const fb = document.querySelector(`.route-opt-feedback[data-feedback="${date}"]`);
