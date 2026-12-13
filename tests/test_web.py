@@ -671,6 +671,63 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert (d_he_zip, day_he_zip) == ("2026-12-21", "Monday")
 
 
+def test_schedule_export_txt_and_csv(monkeypatch) -> None:
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    stop1 = CarolsStop(
+        id=10,
+        name="Bro. Prabhu & Sis. Jeni",
+        family_members=[],
+        address="3205 Trillium Cir, Rolling Meadows, IL",
+        zipcode="60008",
+        date="2026-12-15",
+        day="Tuesday",
+        visit_order=10,
+        prayer_request="Confirmed",
+    )
+    rsvp_stop = CarolsStop(
+        id=99,
+        name="RSVP Guest",
+        family_members=[],
+        address="",
+        date=None,
+        referral="RSVPXMAS3",
+    )
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [stop1] if date == "2026-12-15" else ([stop1, rsvp_stop] if date is None else [])
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+
+    # Schedule page exposes export links
+    sched_resp = client.get("/schedule")
+    assert sched_resp.status_code == 200
+    assert b"/schedule/export?format=txt" in sched_resp.data
+    assert b"/schedule/export?format=csv" in sched_resp.data
+
+    # Default TXT export includes tile title followed by address below, excluding RSVP
+    txt_resp = client.get("/schedule/export")
+    assert txt_resp.status_code == 200
+    assert "text/plain" in txt_resp.content_type
+    txt_body = txt_resp.data.decode("utf-8")
+    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in txt_body
+    assert "1. Bro. Prabhu & Sis. Jeni [Confirmed]" in txt_body
+    assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in txt_body
+    assert txt_body.index("Tuesday, Dec 15 · Palatine") < txt_body.index("3205 Trillium Cir, Rolling Meadows, IL 60008")
+    assert "RSVP Guest" not in txt_body
+
+    # CSV export includes tile title header row and address row below
+    csv_resp = client.get("/schedule/export?format=csv&date=2026-12-15")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.content_type
+    csv_body = csv_resp.data.decode("utf-8")
+    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in csv_body
+    assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in csv_body
+    assert "Schaumburg" not in csv_body
+
+
+
 
 
 

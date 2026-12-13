@@ -1392,8 +1392,8 @@ def _build_planned_dates(extra_iso_dates: Optional[Iterable[str]] = None) -> lis
     return sorted(result_set)
 
 
-@app.route("/schedule")
-def schedule() -> str:  # pragma: no cover - UI entrypoint
+def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
+    """Build schedule tile blocks for /schedule and /schedule/export."""
     all_stops = data_source.get_stops()
     rsvp_stops = [s for s in all_stops if _is_christmas_rsvp(s)]
     non_rsvp_stops = [s for s in all_stops if not _is_christmas_rsvp(s)]
@@ -1501,13 +1501,113 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
             "is_unscheduled": True,
         }
     )
+    return schedule_blocks, using_postgres, season_year, len(unscheduled_stops)
 
+
+def _format_stop_address(stop: CarolsStop) -> str:
+    addr = (stop.address or "").strip()
+    zc = (stop.zipcode or "").strip()
+    if zc and zc not in addr:
+        return f"{addr} {zc}".strip() if addr else zc
+    return addr
+
+
+def _format_tile_title(block: dict) -> str:
+    base = block.get("full_display") or block.get("display") or block.get("date") or ""
+    city = (block.get("city") or "").strip()
+    count = int(block.get("count") or 0)
+    house_label = "house" if count == 1 else "houses"
+    parts = [base]
+    if city:
+        parts.append(city)
+    title = " · ".join(p for p in parts if p)
+    title = f"{title} ({count} {house_label})"
+    santa = (block.get("santa") or "").strip()
+    if santa:
+        title = f"{title} · Santa: {santa}"
+    return title
+
+
+@app.route("/schedule")
+def schedule() -> str:  # pragma: no cover - UI entrypoint
+    schedule_blocks, using_postgres, season_year, unscheduled_count = _build_schedule_blocks()
     return render_template(
         "schedule.html",
         schedule_blocks=schedule_blocks,
         using_postgres=using_postgres,
         season_year=season_year,
-        unscheduled_count=len(unscheduled_stops),
+        unscheduled_count=unscheduled_count,
+    )
+
+
+@app.route("/schedule/export")
+def export_schedule() -> Response:
+    """Export schedule tiles with each tile's title followed by its addresses below (TXT or CSV)."""
+    schedule_blocks, _using_postgres, season_year, _unscheduled_count = _build_schedule_blocks()
+    fmt = (request.args.get("format") or "txt").strip().lower()
+    date_filter = (request.args.get("date") or "").strip()
+
+    export_blocks = [b for b in schedule_blocks if not b.get("is_rsvp")]
+    if date_filter:
+        export_blocks = [b for b in export_blocks if b.get("date") == date_filter]
+
+    file_suffix = date_filter if date_filter else str(season_year)
+
+    if fmt == "csv":
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        for idx, block in enumerate(export_blocks):
+            if idx > 0:
+                writer.writerow([])
+            writer.writerow([_format_tile_title(block), "", "", ""])
+            writer.writerow(["#", "Name", "Address", "Notes"])
+            stops = block.get("stops") or []
+            if not stops:
+                writer.writerow(["", "No houses scheduled yet", "", ""])
+            else:
+                for pos, entry in enumerate(stops, 1):
+                    stop = entry["stop"]
+                    writer.writerow(
+                        [
+                            str(pos),
+                            stop.name or "",
+                            _format_stop_address(stop),
+                            (stop.prayer_request or "").strip(),
+                        ]
+                    )
+        return Response(
+            buf.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="cic_carols_schedule_{file_suffix}.csv"'
+            },
+        )
+
+    lines: list[str] = [f"CIC Carols {season_year} Schedule", ""]
+    for block in export_blocks:
+        title = _format_tile_title(block)
+        lines.append("=" * max(40, len(title)))
+        lines.append(title)
+        lines.append("=" * max(40, len(title)))
+        stops = block.get("stops") or []
+        if not stops:
+            lines.append("  (No houses scheduled yet)")
+        else:
+            for pos, entry in enumerate(stops, 1):
+                stop = entry["stop"]
+                addr = _format_stop_address(stop) or "Address TBD"
+                note = (stop.prayer_request or "").strip()
+                name_line = f"{pos}. {stop.name}" + (f" [{note}]" if note else "")
+                lines.append(name_line)
+                lines.append(f"   {addr}")
+        lines.append("")
+
+    return Response(
+        "\n".join(lines),
+        mimetype="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="cic_carols_schedule_{file_suffix}.txt"'
+        },
     )
 
 

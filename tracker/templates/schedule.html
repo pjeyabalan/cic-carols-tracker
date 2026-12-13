@@ -513,6 +513,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h18v2H3zM5 7h14v2H5zM7 15h10v2H7z"></path></svg>
           Tracker
         </a>
+        <a href="{{ url_for('export_schedule', format='txt') }}" class="action-link" aria-label="Export Schedule as TXT" title="Export all schedule tiles & addresses as TXT">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"></path></svg>
+          Export TXT
+        </a>
+        <a href="{{ url_for('export_schedule', format='csv') }}" class="action-link" aria-label="Export Schedule as CSV" title="Export all schedule tiles & addresses as CSV">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"></path></svg>
+          Export CSV
+        </a>
       </div>
       <h1>CIC Carols Quick Calendar</h1>
     </header>
@@ -615,6 +623,7 @@
                 {{ block.count }} {{ 'RSVP' if block.count == 1 else 'RSVPs' }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
               </span>
               {% else %}
+              <a href="{{ url_for('export_schedule', date=block.date, format='txt') }}" class="reorder-btn btn-secondary" style="text-decoration:none; font-size:0.78rem; padding:0.22rem 0.65rem;" title="Export this tile's title and addresses">⬇ Export Day</a>
               <span class="pill">{{ block.count }} {{ 'house' if block.count == 1 else 'houses' }}</span>
               {% endif %}
             </div>
