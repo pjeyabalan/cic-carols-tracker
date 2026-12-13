@@ -727,6 +727,75 @@ def test_schedule_export_txt_and_csv(monkeypatch) -> None:
     assert "Schaumburg" not in csv_body
 
 
+def test_schedule_export_xlsx_multi_sheet_workbook(monkeypatch) -> None:
+    import io
+    from openpyxl import load_workbook
+
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    stop1 = CarolsStop(
+        id=10,
+        name="Bro. Prabhu & Sis. Jeni",
+        family_members=[],
+        address="3205 Trillium Cir, Rolling Meadows, IL",
+        zipcode="60008",
+        contact_number="(847) 555-0100",
+        email_id="prabhu@example.com",
+        date="2026-12-15",
+        day="Tuesday",
+        visit_order=10,
+        address_visited=True,
+        prayer_request="Confirmed",
+    )
+    rsvp_stop = CarolsStop(
+        id=99,
+        name="RSVP Guest",
+        family_members=[],
+        address="",
+        contact_number="(847) 555-9999",
+        date=None,
+        referral="RSVPXMAS3",
+    )
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
+        [stop1] if date == "2026-12-15" else ([stop1, rsvp_stop] if date is None else [])
+    )
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    client = app.test_client()
+
+    # Schedule page exposes Export Excel link
+    sched_resp = client.get("/schedule")
+    assert sched_resp.status_code == 200
+    assert b"/schedule/export?format=xlsx" in sched_resp.data
+    assert b"Export Excel" in sched_resp.data
+
+    # Download multi-sheet Excel workbook
+    xlsx_resp = client.get("/schedule/export?format=xlsx")
+    assert xlsx_resp.status_code == 200
+    assert "spreadsheetml.sheet" in xlsx_resp.content_type
+    assert "cic_carols_schedule_2026.xlsx" in xlsx_resp.headers.get("Content-Disposition", "")
+
+    wb = load_workbook(io.BytesIO(xlsx_resp.data))
+    assert wb.sheetnames[0] == "Summary"
+    assert "Dec 15 - Palatine" in wb.sheetnames
+    assert "Christmas RSVPs" in wb.sheetnames
+
+    # Verify Palatine tile sheet contents & clickable Maps link
+    pal_ws = wb["Dec 15 - Palatine"]
+    assert "Tuesday, Dec 15 · Palatine (1 house)" in str(pal_ws["A1"].value)
+    assert pal_ws["B3"].value == "Bro. Prabhu & Sis. Jeni"
+    assert pal_ws["C3"].value == "3205 Trillium Cir, Rolling Meadows, IL 60008"
+    assert pal_ws["F3"].value == "Yes"
+    assert pal_ws["H3"].hyperlink is not None
+    assert "google.com/maps/search" in pal_ws["H3"].hyperlink.target
+
+    # Verify Christmas RSVPs sheet
+    rsvp_ws = wb["Christmas RSVPs"]
+    assert rsvp_ws["B3"].value == "RSVP Guest"
+    assert rsvp_ws["C3"].value == 3
+
+
+
 
 
 

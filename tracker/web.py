@@ -1540,12 +1540,324 @@ def schedule() -> str:  # pragma: no cover - UI entrypoint
     )
 
 
+def _excel_sheet_name(block: dict, used_names: set[str]) -> str:
+    """Return a clean, unique Excel worksheet title (max 31 chars, no illegal characters)."""
+    if block.get("is_rsvp"):
+        base = "Christmas RSVPs"
+    elif block.get("date") == "unassigned":
+        base = "Needs Review"
+    else:
+        iso = (block.get("date") or "").strip()
+        short_date = ""
+        if iso:
+            try:
+                short_date = date.fromisoformat(iso).strftime("%b %-d")
+            except ValueError:
+                short_date = iso
+        city = (block.get("city") or "").strip()
+        primary_area = city.split("/")[0].strip() if city else ""
+        base = f"{short_date} - {primary_area}" if (short_date and primary_area) else (short_date or primary_area or "Schedule")
+
+    # Strip Excel-forbidden characters: \ / * ? : [ ]
+    cleaned = re.sub(r"[\\/*?:\[\]]+", "", base).strip() or "Sheet"
+    candidate = cleaned[:31].rstrip()
+    suffix = 2
+    while candidate.lower() in used_names:
+        tag = f" ({suffix})"
+        candidate = f"{cleaned[: 31 - len(tag)].rstrip()}{tag}"
+        suffix += 1
+    used_names.add(candidate.lower())
+    return candidate
+
+
+def _build_schedule_xlsx(schedule_blocks: list[dict], season_year: int) -> bytes:
+    """Build a styled multi-sheet Excel (.xlsx) workbook with a Summary sheet + one sheet per tile."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    summary_ws = wb.active
+    summary_ws.title = "Summary"
+
+    # Shared festive styling palette
+    green_banner_fill = PatternFill("solid", fgColor="0D4A35")
+    red_banner_fill = PatternFill("solid", fgColor="991B1B")
+    header_fill = PatternFill("solid", fgColor="1E293B")
+    zebra_fill = PatternFill("solid", fgColor="F8FAFC")
+    visited_fill = PatternFill("solid", fgColor="DCFCE7")
+    total_fill = PatternFill("solid", fgColor="FEF3C7")
+
+    banner_font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    body_font = Font(name="Calibri", size=10, color="0F172A")
+    bold_font = Font(name="Calibri", size=10, bold=True, color="0F172A")
+    link_font = Font(name="Calibri", size=10, color="1D4ED8", underline="single")
+
+    thin_side = Side(border_style="thin", color="CBD5E1")
+    cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    def _auto_fit(ws, min_width: int = 8, max_width: int = 48) -> None:
+        for col_idx in range(1, ws.max_column + 1):
+            col_letter = get_column_letter(col_idx)
+            longest = min_width
+            for row_idx in range(2, ws.max_row + 1):
+                val = ws.cell(row=row_idx, column=col_idx).value
+                if val is None:
+                    continue
+                text = str(val)
+                if text.startswith("="):
+                    continue
+                longest = max(longest, min(max_width, len(text) + 3))
+            ws.column_dimensions[col_letter].width = longest
+
+    used_names: set[str] = {"summary"}
+    carols_blocks = [b for b in schedule_blocks if not b.get("is_rsvp")]
+    rsvp_blocks = [b for b in schedule_blocks if b.get("is_rsvp")]
+
+    # Pre-assign unique sheet names for every tile so Summary can hyperlink directly to each tab
+    sheet_name_by_id: dict[str, str] = {}
+    for block in carols_blocks + rsvp_blocks:
+        key = str(block.get("id") or block.get("date") or id(block))
+        sheet_name_by_id[key] = _excel_sheet_name(block, used_names)
+
+    # --- 1. Summary Sheet ---
+    summary_ws.merge_cells("A1:G1")
+    summary_ws["A1"] = f"CIC Carols {season_year} — Schedule Summary (All Tiles)"
+    summary_ws["A1"].font = banner_font
+    summary_ws["A1"].fill = green_banner_fill
+    summary_ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    summary_ws.row_dimensions[1].height = 28
+
+    summary_headers = ["Date", "Day", "Area", "Santa", "Houses", "Visited", "Remaining"]
+    for col_idx, label in enumerate(summary_headers, 1):
+        cell = summary_ws.cell(row=2, column=col_idx, value=label)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center" if col_idx >= 5 else "left", vertical="center")
+        cell.border = cell_border
+    summary_ws.row_dimensions[2].height = 22
+    summary_ws.freeze_panes = "A3"
+
+    first_data_row = 3
+    row_cursor = first_data_row
+    for idx, block in enumerate(carols_blocks):
+        key = str(block.get("id") or block.get("date") or id(block))
+        tab_name = sheet_name_by_id[key]
+        stops = block.get("stops") or []
+        total_houses = len(stops)
+        visited_houses = sum(1 for entry in stops if bool(entry.stop.address_visited))
+        remaining_houses = total_houses - visited_houses
+
+        vals = [
+            block.get("display") or block.get("date") or "",
+            block.get("day") or "",
+            block.get("city") or "",
+            block.get("santa") or "",
+            total_houses,
+            visited_houses,
+            remaining_houses,
+        ]
+        row_fill = zebra_fill if idx % 2 == 1 else None
+        for col_idx, val in enumerate(vals, 1):
+            c = summary_ws.cell(row=row_cursor, column=col_idx, value=val)
+            c.font = link_font if col_idx == 1 else body_font
+            c.border = cell_border
+            c.alignment = Alignment(horizontal="center" if col_idx >= 5 else "left", vertical="center")
+            if row_fill is not None:
+                c.fill = row_fill
+            if col_idx == 1:
+                escaped_tab = tab_name.replace("'", "''")
+                c.hyperlink = f"#'{escaped_tab}'!A1"
+        row_cursor += 1
+
+    last_data_row = row_cursor - 1
+    if last_data_row >= first_data_row:
+        summary_ws.cell(row=row_cursor, column=1, value="TOTAL")
+        summary_ws.cell(row=row_cursor, column=5, value=f"=SUM(E{first_data_row}:E{last_data_row})")
+        summary_ws.cell(row=row_cursor, column=6, value=f"=SUM(F{first_data_row}:F{last_data_row})")
+        summary_ws.cell(row=row_cursor, column=7, value=f"=SUM(G{first_data_row}:G{last_data_row})")
+        for col_idx in range(1, 8):
+            c = summary_ws.cell(row=row_cursor, column=col_idx)
+            c.font = bold_font
+            c.fill = total_fill
+            c.border = cell_border
+            c.alignment = Alignment(horizontal="center" if col_idx >= 5 else "left", vertical="center")
+        row_cursor += 2
+
+    if rsvp_blocks:
+        rsvp_block = rsvp_blocks[0]
+        rsvp_key = str(rsvp_block.get("id") or rsvp_block.get("date") or id(rsvp_block))
+        rsvp_tab = sheet_name_by_id[rsvp_key]
+        rsvp_cell = summary_ws.cell(row=row_cursor, column=1, value="Christmas Celebration RSVPs")
+        rsvp_cell.font = link_font
+        rsvp_cell.hyperlink = f"#'{rsvp_tab.replace(chr(39), chr(39)*2)}'!A1"
+        summary_ws.cell(row=row_cursor, column=3, value=rsvp_block.get("venue_address") or rsvp_block.get("city") or "").font = body_font
+        summary_ws.cell(row=row_cursor, column=5, value=int(rsvp_block.get("count") or 0)).font = bold_font
+        summary_ws.cell(row=row_cursor, column=6, value=f"{int(rsvp_block.get('total_people') or 0)} guests").font = bold_font
+
+    _auto_fit(summary_ws, min_width=11, max_width=40)
+
+    # --- 2. Individual Sheets for Every Carols Night Tile ---
+    stop_headers = ["#", "Name", "Address", "Phone", "Email", "Visited", "Notes / Prayer", "Google Maps"]
+    for block in carols_blocks:
+        key = str(block.get("id") or block.get("date") or id(block))
+        ws = wb.create_sheet(title=sheet_name_by_id[key])
+
+        ws.merge_cells("A1:H1")
+        ws["A1"] = _format_tile_title(block)
+        ws["A1"].font = banner_font
+        ws["A1"].fill = green_banner_fill
+        ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[1].height = 26
+
+        for col_idx, label in enumerate(stop_headers, 1):
+            c = ws.cell(row=2, column=col_idx, value=label)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = Alignment(horizontal="center" if col_idx in (1, 6, 8) else "left", vertical="center")
+            c.border = cell_border
+        ws.row_dimensions[2].height = 22
+        ws.freeze_panes = "A3"
+
+        stops = block.get("stops") or []
+        if not stops:
+            ws.merge_cells("A3:H3")
+            empty_cell = ws["A3"]
+            empty_cell.value = "No houses scheduled yet"
+            empty_cell.font = Font(name="Calibri", size=10, italic=True, color="64748B")
+            empty_cell.alignment = Alignment(horizontal="center", vertical="center")
+        else:
+            for pos, entry in enumerate(stops, 1):
+                stop = entry.stop
+                addr = _format_stop_address(stop)
+                is_visited = bool(stop.address_visited)
+                row_num = pos + 2
+                maps_url = (
+                    "https://www.google.com/maps/search/?api=1&query=" + urllib.parse.quote_plus(addr)
+                    if addr
+                    else ""
+                )
+                row_vals = [
+                    pos,
+                    stop.name or "",
+                    addr,
+                    (stop.contact_number or "").strip(),
+                    (getattr(stop, "email_id", None) or "").strip(),
+                    "Yes" if is_visited else "Pending",
+                    (stop.prayer_request or "").strip(),
+                    "Open Map" if maps_url else "",
+                ]
+                fill = visited_fill if is_visited else (zebra_fill if pos % 2 == 0 else None)
+                for col_idx, val in enumerate(row_vals, 1):
+                    c = ws.cell(row=row_num, column=col_idx, value=val)
+                    c.font = link_font if (col_idx == 8 and maps_url) else body_font
+                    c.border = cell_border
+                    c.alignment = Alignment(
+                        horizontal="center" if col_idx in (1, 6, 8) else "left",
+                        vertical="center",
+                        wrap_text=(col_idx in (3, 7)),
+                    )
+                    if fill is not None:
+                        c.fill = fill
+                    if col_idx == 8 and maps_url:
+                        c.hyperlink = maps_url
+
+        _auto_fit(ws, min_width=10, max_width=46)
+        ws.column_dimensions["A"].width = 6
+        ws.column_dimensions["F"].width = 11
+        ws.column_dimensions["H"].width = 13
+
+    # --- 3. Christmas Celebration RSVPs Sheet ---
+    for rsvp_block in rsvp_blocks:
+        key = str(rsvp_block.get("id") or rsvp_block.get("date") or id(rsvp_block))
+        ws = wb.create_sheet(title=sheet_name_by_id[key])
+        entries = rsvp_block.get("rsvp_entries") or []
+        total_people = int(rsvp_block.get("total_people") or 0)
+
+        ws.merge_cells("A1:F1")
+        ws["A1"] = f"Christmas Celebration {season_year} — RSVPs ({len(entries)} RSVPs · {total_people} guests)"
+        ws["A1"].font = banner_font
+        ws["A1"].fill = red_banner_fill
+        ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[1].height = 26
+
+        rsvp_headers = ["#", "Name", "Guests", "Phone", "Email", "RSVP Tag"]
+        for col_idx, label in enumerate(rsvp_headers, 1):
+            c = ws.cell(row=2, column=col_idx, value=label)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = Alignment(horizontal="center" if col_idx in (1, 3) else "left", vertical="center")
+            c.border = cell_border
+        ws.row_dimensions[2].height = 22
+        ws.freeze_panes = "A3"
+
+        if not entries:
+            ws.merge_cells("A3:F3")
+            ws["A3"] = "No RSVPs yet"
+            ws["A3"].font = Font(name="Calibri", size=10, italic=True, color="64748B")
+            ws["A3"].alignment = Alignment(horizontal="center", vertical="center")
+        else:
+            for pos, item in enumerate(entries, 1):
+                stop = item["stop"]
+                attendees = int(item.get("attendees") or 1)
+                row_num = pos + 2
+                vals = [
+                    pos,
+                    stop.name or "",
+                    attendees,
+                    (stop.contact_number or "").strip(),
+                    (getattr(stop, "email_id", None) or "").strip(),
+                    (stop.referral or "").strip(),
+                ]
+                fill = zebra_fill if pos % 2 == 0 else None
+                for col_idx, val in enumerate(vals, 1):
+                    c = ws.cell(row=row_num, column=col_idx, value=val)
+                    c.font = body_font
+                    c.border = cell_border
+                    c.alignment = Alignment(horizontal="center" if col_idx in (1, 3) else "left", vertical="center")
+                    if fill is not None:
+                        c.fill = fill
+            total_row = len(entries) + 3
+            ws.cell(row=total_row, column=1, value="TOTAL")
+            ws.cell(row=total_row, column=3, value=f"=SUM(C3:C{total_row - 1})")
+            for col_idx in range(1, 7):
+                c = ws.cell(row=total_row, column=col_idx)
+                c.font = bold_font
+                c.fill = total_fill
+                c.border = cell_border
+                c.alignment = Alignment(horizontal="center" if col_idx in (1, 3) else "left", vertical="center")
+
+        _auto_fit(ws, min_width=10, max_width=40)
+        ws.column_dimensions["A"].width = 6
+
+    stream = io.BytesIO()
+    wb.save(stream)
+    return stream.getvalue()
+
+
 @app.route("/schedule/export")
 def export_schedule() -> Response:
-    """Export schedule tiles with each tile's title followed by its addresses below (TXT or CSV)."""
+    """Export schedule tiles with each tile's title followed by its addresses below (TXT, CSV, or multi-sheet XLSX)."""
     schedule_blocks, _using_postgres, season_year, _unscheduled_count = _build_schedule_blocks()
     fmt = (request.args.get("format") or "txt").strip().lower()
     date_filter = (request.args.get("date") or "").strip()
+
+    if fmt in ("xlsx", "excel"):
+        xlsx_blocks = (
+            [b for b in schedule_blocks if b.get("date") == date_filter]
+            if date_filter
+            else schedule_blocks
+        )
+        file_suffix = date_filter if date_filter else str(season_year)
+        xlsx_bytes = _build_schedule_xlsx(xlsx_blocks, season_year)
+        return Response(
+            xlsx_bytes,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="cic_carols_schedule_{file_suffix}.xlsx"'
+            },
+        )
 
     export_blocks = [b for b in schedule_blocks if not b.get("is_rsvp")]
     if date_filter:
