@@ -671,7 +671,7 @@ def test_updated_dec15_dec16_dec21_schedule_assignments(monkeypatch) -> None:
     assert (d_he_zip, day_he_zip) == ("2026-12-21", "Monday")
 
 
-def test_schedule_export_txt_and_csv(monkeypatch) -> None:
+def test_schedule_export_csv_only(monkeypatch) -> None:
     monkeypatch.setenv("CAROLS_YEAR", "2026")
     stop1 = CarolsStop(
         id=10,
@@ -700,24 +700,27 @@ def test_schedule_export_txt_and_csv(monkeypatch) -> None:
 
     client = app.test_client()
 
-    # Schedule page exposes export links
+    # Schedule page exposes only CSV export links (no TXT or Excel)
     sched_resp = client.get("/schedule")
     assert sched_resp.status_code == 200
-    assert b"/schedule/export?format=txt" in sched_resp.data
     assert b"/schedule/export?format=csv" in sched_resp.data
+    assert b"Export CSV" in sched_resp.data
+    assert b"Export TXT" not in sched_resp.data
+    assert b"Export Excel" not in sched_resp.data
+    assert b"format=txt" not in sched_resp.data
+    assert b"format=xlsx" not in sched_resp.data
 
-    # Default TXT export includes tile title followed by address below, excluding RSVP
-    txt_resp = client.get("/schedule/export")
-    assert txt_resp.status_code == 200
-    assert "text/plain" in txt_resp.content_type
-    txt_body = txt_resp.data.decode("utf-8")
-    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in txt_body
-    assert "1. Bro. Prabhu & Sis. Jeni [Confirmed]" in txt_body
-    assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in txt_body
-    assert txt_body.index("Tuesday, Dec 15 · Palatine") < txt_body.index("3205 Trillium Cir, Rolling Meadows, IL 60008")
-    assert "RSVP Guest" not in txt_body
+    # Default export returns CSV with tile title followed by address below, excluding RSVP
+    default_resp = client.get("/schedule/export")
+    assert default_resp.status_code == 200
+    assert "text/csv" in default_resp.content_type
+    default_body = default_resp.data.decode("utf-8")
+    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in default_body
+    assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in default_body
+    assert default_body.index("Tuesday, Dec 15 · Palatine") < default_body.index("3205 Trillium Cir, Rolling Meadows, IL 60008")
+    assert "RSVP Guest" not in default_body
 
-    # CSV export includes tile title header row and address row below
+    # Date-filtered CSV export returns only that day
     csv_resp = client.get("/schedule/export?format=csv&date=2026-12-15")
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.content_type
@@ -725,74 +728,6 @@ def test_schedule_export_txt_and_csv(monkeypatch) -> None:
     assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in csv_body
     assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in csv_body
     assert "Schaumburg" not in csv_body
-
-
-def test_schedule_export_xlsx_multi_sheet_workbook(monkeypatch) -> None:
-    import io
-    from openpyxl import load_workbook
-
-    monkeypatch.setenv("CAROLS_YEAR", "2026")
-    stop1 = CarolsStop(
-        id=10,
-        name="Bro. Prabhu & Sis. Jeni",
-        family_members=[],
-        address="3205 Trillium Cir, Rolling Meadows, IL",
-        zipcode="60008",
-        contact_number="(847) 555-0100",
-        email_id="prabhu@example.com",
-        date="2026-12-15",
-        day="Tuesday",
-        visit_order=10,
-        address_visited=True,
-        prayer_request="Confirmed",
-    )
-    rsvp_stop = CarolsStop(
-        id=99,
-        name="RSVP Guest",
-        family_members=[],
-        address="",
-        contact_number="(847) 555-9999",
-        date=None,
-        referral="RSVPXMAS3",
-    )
-    fake_pg = MagicMock(spec=PostgresDataSource)
-    fake_pg.get_stops.side_effect = lambda date=None, **kw: (
-        [stop1] if date == "2026-12-15" else ([stop1, rsvp_stop] if date is None else [])
-    )
-    monkeypatch.setattr(web_mod, "data_source", fake_pg)
-
-    client = app.test_client()
-
-    # Schedule page exposes Export Excel link
-    sched_resp = client.get("/schedule")
-    assert sched_resp.status_code == 200
-    assert b"/schedule/export?format=xlsx" in sched_resp.data
-    assert b"Export Excel" in sched_resp.data
-
-    # Download multi-sheet Excel workbook
-    xlsx_resp = client.get("/schedule/export?format=xlsx")
-    assert xlsx_resp.status_code == 200
-    assert "spreadsheetml.sheet" in xlsx_resp.content_type
-    assert "cic_carols_schedule_2026.xlsx" in xlsx_resp.headers.get("Content-Disposition", "")
-
-    wb = load_workbook(io.BytesIO(xlsx_resp.data))
-    assert wb.sheetnames[0] == "Summary"
-    assert "Dec 15 - Palatine" in wb.sheetnames
-    assert "Christmas RSVPs" in wb.sheetnames
-
-    # Verify Palatine tile sheet contents & clickable Maps link
-    pal_ws = wb["Dec 15 - Palatine"]
-    assert "Tuesday, Dec 15 · Palatine (1 house)" in str(pal_ws["A1"].value)
-    assert pal_ws["B3"].value == "Bro. Prabhu & Sis. Jeni"
-    assert pal_ws["C3"].value == "3205 Trillium Cir, Rolling Meadows, IL 60008"
-    assert pal_ws["F3"].value == "Yes"
-    assert pal_ws["H3"].hyperlink is not None
-    assert "google.com/maps/search" in pal_ws["H3"].hyperlink.target
-
-    # Verify Christmas RSVPs sheet
-    rsvp_ws = wb["Christmas RSVPs"]
-    assert rsvp_ws["B3"].value == "RSVP Guest"
-    assert rsvp_ws["C3"].value == 3
 
 
 def test_tracker_team_a_team_b_with_shared_start_and_end_homes(monkeypatch) -> None:
@@ -896,13 +831,14 @@ def test_tracker_team_a_team_b_with_shared_start_and_end_homes(monkeypatch) -> N
     assert "team-badge team-a" in sched_html
     assert "team-badge team-b" in sched_html
 
-    txt_resp = client.get("/schedule/export?format=txt&date=2026-12-15")
-    assert txt_resp.status_code == 200
-    txt = txt_resp.data.decode("utf-8")
-    assert "[BOTH TEAMS · START]" in txt
-    assert "[TEAM A]" in txt
-    assert "[TEAM B]" in txt
-    assert "[BOTH TEAMS · END]" in txt
+    csv_resp = client.get("/schedule/export?format=csv&date=2026-12-15")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.content_type
+    csv_text = csv_resp.data.decode("utf-8")
+    assert "BOTH TEAMS · START" in csv_text
+    assert "TEAM A" in csv_text
+    assert "TEAM B" in csv_text
+    assert "BOTH TEAMS · END" in csv_text
 
 
 def test_api_split_teams_supports_shared_start_end_and_team_ab(monkeypatch) -> None:
