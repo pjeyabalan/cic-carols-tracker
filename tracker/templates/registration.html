@@ -199,101 +199,145 @@
         color: rgba(255, 245, 245, 0.92);
         padding-left: 0.35rem;
       }
-      /* Smart lookup auto-populate panel */
+      /* Festive Christmas frosted-glass auto-fill panel */
+      @keyframes festivePopIn {
+        from { opacity: 0; transform: translateY(-6px) scale(0.99); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
       .lookup-panel {
         display: none;
-        margin-top: 0.35rem;
-        background: rgba(255, 255, 255, 0.97);
-        color: #0f172a;
-        border-radius: 1.15rem;
-        padding: 0.75rem 0.85rem;
-        border: 2px solid #fde68a;
-        box-shadow: 0 18px 40px rgba(60, 0, 0, 0.32);
+        margin-top: 0.55rem;
+        background:
+          radial-gradient(circle at 92% 10%, rgba(253, 224, 130, 0.22) 0%, transparent 52%),
+          linear-gradient(145deg, rgba(108, 10, 16, 0.92) 0%, rgba(74, 7, 13, 0.94) 100%);
+        color: #ffffff;
+        border-radius: 1.35rem;
+        padding: 0.95rem 1.05rem;
+        border: 1.5px solid rgba(253, 224, 130, 0.58);
+        box-shadow:
+          0 20px 44px rgba(55, 0, 0, 0.42),
+          inset 0 1px 0 rgba(255, 244, 210, 0.25);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        animation: festivePopIn 0.18s ease-out;
       }
       .lookup-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.5rem;
-        margin-bottom: 0.5rem;
-        font-size: 0.84rem;
+        gap: 0.6rem;
+        margin-bottom: 0.7rem;
+        padding-bottom: 0.55rem;
+        border-bottom: 1px dashed rgba(253, 224, 130, 0.35);
+        font-size: 0.88rem;
         font-weight: 700;
-        color: #991b1b;
+        color: #fef08a;
+        letter-spacing: 0.01em;
       }
       .lookup-close {
-        border: none;
-        background: transparent;
-        color: #64748b;
-        font-size: 1rem;
-        font-weight: 800;
+        width: 28px;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff7ed;
+        font-size: 0.9rem;
+        font-weight: 700;
         cursor: pointer;
-        padding: 0.1rem 0.4rem;
         border-radius: 999px;
+        transition: background 0.15s ease, transform 0.12s ease;
       }
       .lookup-close:hover {
-        background: #f1f5f9;
-        color: #0f172a;
+        background: rgba(255, 255, 255, 0.24);
+        transform: scale(1.06);
       }
       .lookup-list {
         display: flex;
         flex-direction: column;
-        gap: 0.45rem;
+        gap: 0.55rem;
       }
       .lookup-item {
         width: 100%;
         text-align: left;
-        border: 1.5px solid #e2e8f0;
-        background: #f8fafc;
-        border-radius: 0.85rem;
-        padding: 0.6rem 0.85rem;
+        border: 1px solid rgba(255, 235, 190, 0.28);
+        background: rgba(255, 255, 255, 0.12);
+        border-radius: 1rem;
+        padding: 0.72rem 0.95rem;
         cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
+        gap: 0.85rem;
         font-family: inherit;
-        transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+        color: #ffffff;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
       }
       .lookup-item:hover {
-        background: #fef2f2;
-        border-color: #ef4444;
+        background: rgba(255, 255, 255, 0.22);
+        border-color: rgba(253, 224, 130, 0.82);
+        box-shadow: 0 8px 22px rgba(45, 0, 0, 0.28);
         transform: translateY(-1px);
       }
       .lookup-main {
         display: flex;
         flex-direction: column;
-        gap: 0.12rem;
+        gap: 0.24rem;
         min-width: 0;
       }
+      .lookup-top-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
       .lookup-name {
-        font-size: 0.96rem;
+        font-size: 0.99rem;
         font-weight: 700;
-        color: #0f172a;
+        color: #ffffff;
+      }
+      .lookup-source {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2rem;
+        padding: 0.12rem 0.52rem;
+        border-radius: 999px;
+        background: rgba(253, 224, 130, 0.18);
+        border: 1px solid rgba(253, 224, 130, 0.42);
+        color: #fef3c7;
+        font-size: 0.72rem;
+        font-weight: 700;
+        white-space: nowrap;
       }
       .lookup-meta {
-        font-size: 0.82rem;
-        color: #475569;
+        font-size: 0.83rem;
+        color: rgba(255, 240, 232, 0.88);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .lookup-fill-pill {
         flex-shrink: 0;
-        padding: 0.28rem 0.72rem;
+        padding: 0.36rem 0.88rem;
         border-radius: 999px;
-        background: #15803d;
+        background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+        border: 1px solid rgba(253, 224, 130, 0.55);
         color: #ffffff;
-        font-size: 0.78rem;
+        font-size: 0.8rem;
         font-weight: 700;
+        letter-spacing: 0.01em;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
       }
       .autofill-status {
         display: none;
-        margin-top: 0.35rem;
-        padding: 0.55rem 0.9rem;
-        border-radius: 0.85rem;
-        background: rgba(236, 253, 245, 0.96);
-        color: #065f46;
-        border: 1.5px solid #34d399;
+        margin-top: 0.45rem;
+        padding: 0.65rem 1rem;
+        border-radius: 1rem;
+        background: linear-gradient(135deg, rgba(16, 108, 60, 0.94), rgba(11, 82, 46, 0.96));
+        color: #ffffff;
+        border: 1.5px solid rgba(253, 224, 130, 0.55);
+        box-shadow: 0 10px 24px rgba(45, 0, 0, 0.25);
         font-size: 0.88rem;
         font-weight: 600;
       }
@@ -390,7 +434,7 @@
 
           <div id="lookup-panel" class="lookup-panel" role="region" aria-live="polite" aria-label="Matching existing registrations">
             <div class="lookup-header">
-              <span>✨ Already in our system? Tap to auto-fill:</span>
+              <span>🎄 Already in our system? Tap to auto-fill</span>
               <button type="button" id="lookup-close" class="lookup-close" aria-label="Dismiss suggestions">✕</button>
             </div>
             <div id="lookup-list" class="lookup-list"></div>
@@ -477,13 +521,19 @@
             const metaParts = [];
             if (item.phone) metaParts.push(item.phone);
             if (item.email) metaParts.push(item.email);
-            if (item.source) metaParts.push(item.source);
+            const srcIcon = item.source === 'Christmas RSVP' ? '🎅' : (item.source === 'Dec 19 Registered' ? '🎄' : '🌟');
+            const sourceBadge = item.source
+              ? `<span class="lookup-source">${srcIcon} ${escapeHtml(item.source)}</span>`
+              : '';
             btn.innerHTML = `
               <span class="lookup-main">
-                <span class="lookup-name">${escapeHtml(item.name)}</span>
-                <span class="lookup-meta">${escapeHtml(metaParts.join(' · ') || 'Tap to fill name')}</span>
+                <span class="lookup-top-row">
+                  <span class="lookup-name">${escapeHtml(item.name)}</span>
+                  ${sourceBadge}
+                </span>
+                <span class="lookup-meta">${escapeHtml(metaParts.join(' · ') || 'Tap to fill details')}</span>
               </span>
-              <span class="lookup-fill-pill">Auto-fill</span>
+              <span class="lookup-fill-pill">✨ Auto-fill</span>
             `;
             btn.addEventListener('click', () => {
               firstEl.value = item.first_name || item.name || '';
