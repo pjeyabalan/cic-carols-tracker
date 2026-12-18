@@ -944,8 +944,19 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
         email_id="samantha@example.com",
         referral="RSVPXMAS3",
     )
+    carols_entry = CarolsStop(
+        id=303,
+        name="Bro. Pandi & Sis. Sinduja",
+        family_members=[],
+        address="123 Oak Ln, Buffalo Grove, IL",
+        zipcode="60089",
+        contact_number="(847) 555-1111",
+        email_id="pandi@example.com",
+        date="2026-12-05",
+        referral="church",
+    )
     fake_pg.add_stop.reset_mock()
-    fake_pg.get_stops.return_value = [nh_entry, rsvp_entry]
+    fake_pg.get_stops.return_value = [nh_entry, rsvp_entry, carols_entry]
     upd_resp = client.post(
         "/registration",
         data={
@@ -953,6 +964,8 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
             "last_name": "Mathew",
             "phone": "847-555-4455",
             "email": "samuel.new@example.com",
+            "autofill_address": "123 Oak Ln, Buffalo Grove, IL",
+            "autofill_zipcode": "60089",
         },
     )
     assert upd_resp.status_code == 200
@@ -965,6 +978,8 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
             "contact_number": "847-555-4455",
             "referral": "XMASNH26",
             "email": "samuel.new@example.com",
+            "address": "123 Oak Ln, Buffalo Grove, IL",
+            "zipcode": "60089",
         },
     )
 
@@ -981,6 +996,46 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
     assert matches[0]["last_name"] == "Mathew"
     assert matches[0]["phone"] == "(847) 555-4455"
     assert matches[0]["email"] == "samuel@example.com"
+
+    # Carols / Church List record keeps full name in first_name, leaves last_name empty, and includes address/zipcode
+    carols_lookup = client.get("/api/registration/lookup?q=Pandi")
+    assert carols_lookup.status_code == 200
+    carols_matches = carols_lookup.get_json()["matches"]
+    assert len(carols_matches) == 1
+    assert carols_matches[0]["first_name"] == "Bro. Pandi & Sis. Sinduja"
+    assert carols_matches[0]["last_name"] == ""
+    assert carols_matches[0]["address"] == "123 Oak Ln, Buffalo Grove, IL"
+    assert carols_matches[0]["zipcode"] == "60089"
+
+    # Submitting with hidden autofill address/zipcode stores them in the DB behind the scenes
+    fake_pg.add_stop.reset_mock()
+    autofill_post = client.post(
+        "/registration",
+        data={
+            "first_name": "Bro. Pandi & Sis. Sinduja",
+            "last_name": "",
+            "phone": "(847) 555-1111",
+            "email": "pandi@example.com",
+            "autofill_address": "123 Oak Ln, Buffalo Grove, IL",
+            "autofill_zipcode": "60089",
+        },
+    )
+    assert autofill_post.status_code == 200
+    fake_pg.add_stop.assert_called_once_with(
+        name="Bro. Pandi & Sis. Sinduja",
+        address="123 Oak Ln, Buffalo Grove, IL",
+        family_members=None,
+        contact_number="(847) 555-1111",
+        email="pandi@example.com",
+        prayer_request=None,
+        zipcode="60089",
+        day=None,
+        date=None,
+        scheduled_time=None,
+        visit_order=None,
+        address_visited=False,
+        referral="XMASNH26",
+    )
 
     rsvp_lookup = client.get("/api/registration/lookup?q=Sama")
     assert rsvp_lookup.status_code == 200

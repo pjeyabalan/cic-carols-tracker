@@ -1658,15 +1658,14 @@ def export_schedule() -> Response:
             block = matching_event[0]
             buf = io.StringIO()
             writer = csv.writer(buf)
-            writer.writerow([block.get("full_display") or block.get("display") or date_filter, "", "", "", "", "", "", ""])
-            writer.writerow(["#", "Name", "Guests", "Phone", "Email", "Invited By", "Prayer Request", "Tag"])
+            writer.writerow([block.get("full_display") or block.get("display") or date_filter, "", "", "", "", "", ""])
+            writer.writerow(["#", "Name", "Guests", "Phone", "Email", "Address", "Tag"])
             entries = block.get("rsvp_entries") or []
             if not entries:
-                writer.writerow(["", "No registrations yet", "", "", "", "", "", ""])
+                writer.writerow(["", "No registrations yet", "", "", "", "", ""])
             else:
                 for pos, item in enumerate(entries, 1):
                     stop = item["stop"]
-                    invited_by = ", ".join(stop.family_members) if stop.family_members else ""
                     writer.writerow(
                         [
                             str(pos),
@@ -1674,8 +1673,7 @@ def export_schedule() -> Response:
                             str(item.get("attendees") or 1),
                             (stop.contact_number or "").strip(),
                             (getattr(stop, "email_id", None) or "").strip(),
-                            invited_by,
-                            (stop.prayer_request or "").strip(),
+                            _format_stop_address(stop),
                             (stop.referral or "").strip(),
                         ]
                     )
@@ -2035,11 +2033,23 @@ def api_quick_add():
         return jsonify({"ok": False, "error": f"Failed to add: {exc}"}), 500
 
 
-def _split_person_name(full_name: str) -> tuple[str, str]:
-    """Split a stored name into (first_name, last_name) for form auto-populate."""
+_HONORIFIC_RE = re.compile(
+    r"^(bro\.?|sis\.?|br\.?|sr\.?|pastor|pr\.?|rev\.?|dr\.?|mr\.?|mrs\.?|ms\.?|aunty|auntie|uncle)\b",
+    re.IGNORECASE,
+)
+
+
+def _split_person_name(full_name: str, *, keep_full_in_first: bool = False) -> tuple[str, str]:
+    """Split a stored name into (first_name, last_name) for form auto-populate.
+
+    Keeps full name in first_name (leaving last_name empty) for Carols/Church list entries,
+    names starting with honorifics (Bro., Sis., Pastor, etc.), or couple/family names with '&' or '/'.
+    """
     cleaned = re.sub(r"\s+", " ", (full_name or "").strip())
     if not cleaned:
         return "", ""
+    if keep_full_in_first or _HONORIFIC_RE.match(cleaned) or "&" in cleaned or "/" in cleaned:
+        return cleaned, ""
     parts = cleaned.split(" ", 1)
     if len(parts) == 1:
         return parts[0], ""
@@ -2056,7 +2066,7 @@ def api_registration_lookup():
     q_lower = q.lower()
     stops = data_source.get_stops()
 
-    # Score & deduplicate matches: prefer records that already have phone & email and start with query
+    # Score & deduplicate matches: prefer records with phone, email, and address
     best_by_key: dict[tuple[str, str], tuple[int, dict]] = {}
     for s in stops:
         name = (s.name or "").strip()
@@ -2064,9 +2074,12 @@ def api_registration_lookup():
             continue
         phone = (s.contact_number or "").strip()
         email = (getattr(s, "email_id", None) or "").strip()
+        address = (s.address or "").strip()
+        zipcode = (s.zipcode or "").strip()
         phone_digits = _normalize_phone_digits(phone)
         dedupe_key = (name.lower(), phone_digits)
 
+        is_carols_record = False
         if _is_newhope_xmas_program(s):
             source = "Dec 19 Registered"
             src_rank = 3
@@ -2076,18 +2089,21 @@ def api_registration_lookup():
         else:
             source = "Church List"
             src_rank = 1
+            is_carols_record = True
 
         starts_bonus = 10 if name.lower().startswith(q_lower) else 0
-        contact_score = (4 if phone_digits else 0) + (2 if email else 0)
+        contact_score = (4 if phone_digits else 0) + (2 if email else 0) + (1 if address else 0)
         score = starts_bonus + contact_score + src_rank
 
-        first_name, last_name = _split_person_name(name)
+        first_name, last_name = _split_person_name(name, keep_full_in_first=is_carols_record)
         candidate = {
             "name": name,
             "first_name": first_name,
             "last_name": last_name,
             "phone": phone,
             "email": email,
+            "address": address,
+            "zipcode": zipcode,
             "source": source,
         }
         prev = best_by_key.get(dedupe_key)
@@ -2104,7 +2120,8 @@ def registration() -> str:
 
     Persists attendees into carols.carols_schedule using referral='XMASNH26'
     so they display in their own dedicated tile on /schedule without schema changes, and deduplicates
-    repeated submissions by normalized 10-digit phone number.
+    repeated submissions by normalized 10-digit phone number. If auto-filled from an existing record,
+    silently carries over address & zipcode behind the scenes.
     """
     using_postgres = isinstance(data_source, PostgresDataSource)
     message: Optional[str] = None
@@ -2116,11 +2133,15 @@ def registration() -> str:
         last = (request.form.get("last_name") or "").strip()
         email = (request.form.get("email") or "").strip() or None
         phone = (request.form.get("phone") or "").strip()
+        autofill_address = (request.form.get("autofill_address") or "").strip() or None
+        autofill_zipcode = (request.form.get("autofill_zipcode") or "").strip() or None
         form_data = {
             "first_name": first,
             "last_name": last,
             "email": email or "",
             "phone": phone,
+            "autofill_address": autofill_address or "",
+            "autofill_zipcode": autofill_zipcode or "",
         }
 
         if not using_postgres:
@@ -2150,6 +2171,10 @@ def registration() -> str:
                     }
                     if email:
                         updates["email"] = email
+                    if autofill_address:
+                        updates["address"] = autofill_address
+                    if autofill_zipcode:
+                        updates["zipcode"] = autofill_zipcode
                     data_source.update_stop_by_id(existing_reg.id, updates)
                     event_bus.publish(
                         "xmasnh26_updated",
@@ -2162,12 +2187,12 @@ def registration() -> str:
                 else:
                     new_id = data_source.add_stop(
                         name=name,
-                        address=None,
+                        address=autofill_address,
                         family_members=None,
                         contact_number=phone,
                         email=email,
                         prayer_request=None,
-                        zipcode=None,
+                        zipcode=autofill_zipcode,
                         day=None,
                         date=None,
                         scheduled_time=None,

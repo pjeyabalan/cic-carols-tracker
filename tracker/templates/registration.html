@@ -360,6 +360,8 @@
       {% endif %}
 
       <form method="post" action="{{ url_for('registration') }}">
+        <input type="hidden" id="autofill_address" name="autofill_address" value="{{ form_data.autofill_address if form_data else '' }}" />
+        <input type="hidden" id="autofill_zipcode" name="autofill_zipcode" value="{{ form_data.autofill_zipcode if form_data else '' }}" />
         <div class="field-group">
           <span class="field-label">Name <span class="req" aria-hidden="true">*</span></span>
           <div class="two-col">
@@ -439,6 +441,8 @@
         const lastEl = document.getElementById('last_name');
         const phoneEl = document.getElementById('phone');
         const emailEl = document.getElementById('email');
+        const addrHiddenEl = document.getElementById('autofill_address');
+        const zipHiddenEl = document.getElementById('autofill_zipcode');
         const panel = document.getElementById('lookup-panel');
         const listEl = document.getElementById('lookup-list');
         const closeBtn = document.getElementById('lookup-close');
@@ -491,6 +495,8 @@
               if (emailEl && item.email) {
                 emailEl.value = item.email;
               }
+              if (addrHiddenEl) addrHiddenEl.value = item.address || '';
+              if (zipHiddenEl) zipHiddenEl.value = item.zipcode || '';
               dismissedForQuery = currentQuery();
               hidePanel();
               if (statusEl) {
@@ -532,6 +538,8 @@
 
         function onNameInput() {
           if (statusEl) statusEl.style.display = 'none';
+          if (addrHiddenEl) addrHiddenEl.value = '';
+          if (zipHiddenEl) zipHiddenEl.value = '';
           clearTimeout(debounceTimer);
           const q = currentQuery();
           if (q.length < 4) {
