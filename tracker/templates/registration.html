@@ -257,6 +257,9 @@
         display: flex;
         flex-direction: column;
         gap: 0.55rem;
+        max-height: 230px;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
       }
       .lookup-item {
         width: 100%;
@@ -341,6 +344,25 @@
         font-size: 0.88rem;
         font-weight: 600;
       }
+      @media (max-width: 599px) {
+        .lookup-panel {
+          padding: 0.8rem 0.85rem;
+          border-radius: 1.15rem;
+        }
+        .lookup-item {
+          padding: 0.65rem 0.78rem;
+          gap: 0.6rem;
+        }
+        .lookup-meta {
+          white-space: normal;
+          word-break: break-word;
+          line-height: 1.3;
+        }
+        .lookup-fill-pill {
+          padding: 0.42rem 0.78rem;
+          font-size: 0.78rem;
+        }
+      }
       #email-suggestions {
         display: none;
         margin-top: 0.2rem;
@@ -406,10 +428,10 @@
       <form method="post" action="{{ url_for('registration') }}">
         <input type="hidden" id="autofill_address" name="autofill_address" value="{{ form_data.autofill_address if form_data else '' }}" />
         <input type="hidden" id="autofill_zipcode" name="autofill_zipcode" value="{{ form_data.autofill_zipcode if form_data else '' }}" />
-        <div class="field-group">
+        <div class="field-group" id="name-field-group">
           <span class="field-label">Name <span class="req" aria-hidden="true">*</span></span>
           <div class="two-col">
-            <div class="input-wrap">
+            <div class="input-wrap" id="first-name-wrap">
               <input
                 id="first_name"
                 name="first_name"
@@ -420,7 +442,7 @@
               />
               <label for="first_name" class="sub-label">First Name</label>
             </div>
-            <div class="input-wrap">
+            <div class="input-wrap" id="last-name-wrap">
               <input
                 id="last_name"
                 name="last_name"
@@ -483,6 +505,9 @@
       (function(){
         const firstEl = document.getElementById('first_name');
         const lastEl = document.getElementById('last_name');
+        const nameGroup = document.getElementById('name-field-group');
+        const firstWrap = document.getElementById('first-name-wrap');
+        const lastWrap = document.getElementById('last-name-wrap');
         const phoneEl = document.getElementById('phone');
         const emailEl = document.getElementById('email');
         const addrHiddenEl = document.getElementById('autofill_address');
@@ -496,6 +521,30 @@
         let debounceTimer = null;
         let lastQuery = '';
         let dismissedForQuery = '';
+        let activeInput = firstEl;
+
+        // Place lookup panel directly beneath the active input on stacked mobile screens (<600px),
+        // and full-width beneath the side-by-side Name row on iPad/tablet/desktop (>=600px).
+        function placePanel() {
+          const isMobileStacked = window.innerWidth < 600;
+          if (isMobileStacked) {
+            const targetWrap = (activeInput === lastEl && lastWrap) ? lastWrap : firstWrap;
+            if (targetWrap && panel.parentElement !== targetWrap) {
+              targetWrap.appendChild(panel);
+            }
+          } else if (nameGroup) {
+            if (panel.parentElement !== nameGroup) {
+              if (statusEl && statusEl.parentElement === nameGroup) {
+                nameGroup.insertBefore(panel, statusEl);
+              } else {
+                nameGroup.appendChild(panel);
+              }
+            }
+          }
+        }
+        placePanel();
+        window.addEventListener('resize', placePanel);
+        window.addEventListener('orientationchange', placePanel);
 
         function hidePanel() {
           panel.style.display = 'none';
@@ -549,6 +598,9 @@
               if (zipHiddenEl) zipHiddenEl.value = item.zipcode || '';
               dismissedForQuery = currentQuery();
               hidePanel();
+              if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+              }
               if (statusEl) {
                 statusEl.textContent = `✓ Auto-filled details for ${item.name} — please review and tap Register.`;
                 statusEl.style.display = 'block';
@@ -556,6 +608,7 @@
             });
             listEl.appendChild(btn);
           });
+          placePanel();
           panel.style.display = 'block';
         }
 
@@ -586,7 +639,9 @@
           }
         }
 
-        function onNameInput() {
+        function onNameInput(ev) {
+          if (ev && ev.target) activeInput = ev.target;
+          placePanel();
           if (statusEl) statusEl.style.display = 'none';
           if (addrHiddenEl) addrHiddenEl.value = '';
           if (zipHiddenEl) zipHiddenEl.value = '';
@@ -600,8 +655,12 @@
           debounceTimer = setTimeout(runLookup, 220);
         }
 
+        firstEl.addEventListener('focus', () => { activeInput = firstEl; placePanel(); });
         firstEl.addEventListener('input', onNameInput);
-        if (lastEl) lastEl.addEventListener('input', onNameInput);
+        if (lastEl) {
+          lastEl.addEventListener('focus', () => { activeInput = lastEl; placePanel(); });
+          lastEl.addEventListener('input', onNameInput);
+        }
         if (closeBtn) {
           closeBtn.addEventListener('click', () => {
             dismissedForQuery = currentQuery();
