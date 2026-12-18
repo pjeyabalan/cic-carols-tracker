@@ -26,9 +26,9 @@ def test_house_cards_render() -> None:
     assert response.data.count(b"house-card") >= 5
 
 
-def test_registration_form_has_address_fields() -> None:
+def test_carols_registration_backup_form_has_address_fields() -> None:
     client = app.test_client()
-    response = client.get("/registration")
+    response = client.get("/registration-carols")
     assert response.status_code == 200
     assert b'name="address"' in response.data
     assert b'name="city"' in response.data
@@ -38,7 +38,7 @@ def test_registration_form_has_address_fields() -> None:
     assert b'name="prayer_request"' in response.data
 
 
-def test_registration_post_persists_full_address(monkeypatch) -> None:
+def test_carols_registration_backup_post_persists_full_address(monkeypatch) -> None:
     fake_pg = MagicMock(spec=PostgresDataSource)
     fake_pg.add_stop.return_value = 42
     fake_pg.get_stops.return_value = []
@@ -46,7 +46,7 @@ def test_registration_post_persists_full_address(monkeypatch) -> None:
 
     client = app.test_client()
     response = client.post(
-        "/registration",
+        "/registration-carols",
         data={
             "first_name": "Daniel",
             "last_name": "Rajan",
@@ -91,7 +91,7 @@ def test_registration_unknown_city_matches_nearest_area_by_proximity(monkeypatch
 
     client = app.test_client()
     response = client.post(
-        "/registration",
+        "/registration-carols",
         data={
             "first_name": "Grace",
             "last_name": "Mathew",
@@ -105,7 +105,7 @@ def test_registration_unknown_city_matches_nearest_area_by_proximity(monkeypatch
     # Note: 60099 is in exact zip map, so pass an unlisted zip to exercise geocoding layer
     fake_pg.add_stop.reset_mock()
     response = client.post(
-        "/registration",
+        "/registration-carols",
         data={
             "first_name": "Grace",
             "last_name": "Mathew",
@@ -242,7 +242,7 @@ def test_registration_idempotent_duplicate_updates_instead_of_inserting(monkeypa
 
     client = app.test_client()
     resp = client.post(
-        "/registration",
+        "/registration-carols",
         data={
             "first_name": "Daniel",
             "last_name": "Rajan",
@@ -871,6 +871,116 @@ def test_api_split_teams_supports_shared_start_end_and_team_ab(monkeypatch) -> N
     assert calls[26]["referral"] == "BOTH_END"
     assert calls[26]["visit_order"] == 60
     assert {calls[i]["referral"] for i in (1, 2, 3, 4)} == {"TEAM A", "TEAM B"}
+
+
+def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_tile(monkeypatch) -> None:
+    monkeypatch.setenv("CAROLS_YEAR", "2026")
+    assert web_mod._parse_xmasnh26_headcount("XMASNH26") == 1
+    assert web_mod._parse_xmasnh26_headcount("XMASNH26-4") == 4
+
+    client = app.test_client()
+    get_resp = client.get("/registration")
+    assert get_resp.status_code == 200
+    assert b"Dec 19, 2026" in get_resp.data
+    assert b"Christmas Program Registration" in get_resp.data
+    assert b"New Hope Indian Church" in get_resp.data
+    assert b"1401 S Lake St, Mundelein, IL 60060" in get_resp.data
+    assert b'id="snow-canvas"' in get_resp.data
+    assert b'name="attendees"' in get_resp.data
+    assert b'name="invited_by"' in get_resp.data
+
+    fake_pg = MagicMock(spec=PostgresDataSource)
+    fake_pg.get_stops.return_value = []
+    fake_pg.add_stop.return_value = 301
+    monkeypatch.setattr(web_mod, "data_source", fake_pg)
+
+    post_resp = client.post(
+        "/registration",
+        data={
+            "first_name": "Samuel",
+            "last_name": "Mathew",
+            "phone": "(847) 555-4455",
+            "email": "samuel@example.com",
+            "attendees": "3",
+            "invited_by": "Bro. Pandi",
+            "prayer_request": "Family blessings",
+        },
+    )
+    assert post_resp.status_code == 200
+    assert b"Dec 19 Christmas Program at New Hope Indian Church is confirmed" in post_resp.data
+    fake_pg.add_stop.assert_called_once_with(
+        name="Samuel Mathew",
+        address=None,
+        family_members=["Invited by: Bro. Pandi"],
+        contact_number="(847) 555-4455",
+        email="samuel@example.com",
+        prayer_request="Family blessings",
+        zipcode=None,
+        day=None,
+        date=None,
+        scheduled_time=None,
+        visit_order=None,
+        address_visited=False,
+        referral="XMASNH26-3",
+    )
+
+    # Deduplication by phone updates existing XMASNH26 registration instead of duplicating
+    nh_entry = CarolsStop(
+        id=301,
+        name="Samuel Mathew",
+        family_members=["Invited by: Bro. Pandi"],
+        address="",
+        contact_number="(847) 555-4455",
+        email_id="samuel@example.com",
+        prayer_request="Family blessings",
+        referral="XMASNH26-3",
+    )
+    fake_pg.add_stop.reset_mock()
+    fake_pg.get_stops.return_value = [nh_entry]
+    upd_resp = client.post(
+        "/registration",
+        data={
+            "first_name": "Samuel",
+            "last_name": "Mathew",
+            "phone": "847-555-4455",
+            "attendees": "5",
+        },
+    )
+    assert upd_resp.status_code == 200
+    assert b"updated your Dec 19 Christmas Program registration" in upd_resp.data
+    fake_pg.add_stop.assert_not_called()
+    fake_pg.update_stop_by_id.assert_called_once_with(
+        301,
+        {
+            "name": "Samuel Mathew",
+            "contact_number": "847-555-4455",
+            "referral": "XMASNH26-5",
+        },
+    )
+
+    # Schedule shows dedicated Dec 19 · New Hope (XMASNH26) tile & excludes from Carols /registrations
+    fake_pg.get_stops.side_effect = lambda date=None, **kw: ([nh_entry] if date is None else [])
+    sched_resp = client.get("/schedule")
+    assert sched_resp.status_code == 200
+    assert b"Dec 19 \xc2\xb7 New Hope (XMASNH26)" in sched_resp.data
+    assert b"xmas-newhope-2026" in sched_resp.data
+    assert b"Samuel Mathew" in sched_resp.data
+    assert b"XMASNH26-3" in sched_resp.data
+    assert b"1 Registration" in sched_resp.data
+    assert b"3 guests" in sched_resp.data
+    assert b"Invited by: Bro. Pandi" in sched_resp.data
+
+    reg_list = client.get("/registrations")
+    assert reg_list.status_code == 200
+    assert b"Samuel Mathew" not in reg_list.data
+
+    csv_resp = client.get("/schedule/export?date=xmas-newhope-2026&format=csv")
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.content_type
+    csv_text = csv_resp.data.decode("utf-8")
+    assert "Samuel Mathew" in csv_text
+    assert "XMASNH26-3" in csv_text
+    assert "Invited by: Bro. Pandi" in csv_text
 
 
 

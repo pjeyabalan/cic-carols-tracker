@@ -282,7 +282,7 @@ def _build_tracker_date_options(
     selected_date: str,
 ) -> list[dict]:
     """Build dropdown options for the tracker date selector (Today + scheduled Carols dates)."""
-    non_rsvp_stops = [s for s in all_stops if not _is_christmas_rsvp(s)]
+    non_rsvp_stops = [s for s in all_stops if not _is_program_event_entry(s)]
     date_counts: dict[str, int] = {}
     db_dates: list[str] = []
     for s in non_rsvp_stops:
@@ -449,9 +449,9 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
 
     if effective_date == special_date:
         try:
-            stops = [s for s in data_source.get_stops(date=effective_date) if not _is_christmas_rsvp(s)]
+            stops = [s for s in data_source.get_stops(date=effective_date) if not _is_program_event_entry(s)]
         except TypeError:
-            stops = [s for s in data_source.get_stops(day=effective_day_name) if not _is_christmas_rsvp(s)]
+            stops = [s for s in data_source.get_stops(day=effective_day_name) if not _is_program_event_entry(s)]
 
         split_ctx = _partition_two_team_stops(stops)
         return render_template(
@@ -481,12 +481,12 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
         stops = data_source.get_stops(date=target_date, time_window=time_window)
     else:
         stops = data_source.get_stops(date=target_date, day=selected_day, time_window=time_window)
-    stops = [s for s in stops if not _is_christmas_rsvp(s)]
+    stops = [s for s in stops if not _is_program_event_entry(s)]
     if not stops and day:
         # Only honor explicit day filter when provided in query
         stops = [
             s for s in data_source.get_stops(day=selected_day, time_window=time_window)
-            if not _is_christmas_rsvp(s)
+            if not _is_program_event_entry(s)
         ]
 
     # Auto-render two-team view if any night was split into TEAM A / TEAM B or TEAM1 / TEAM2
@@ -522,7 +522,7 @@ def tracker() -> str:  # pragma: no cover - UI entrypoint for tracker
 
     # Compute global visited count across all scheduled/registered houses with addresses
     def is_countable_house(s: CarolsStop) -> bool:
-        if _is_christmas_rsvp(s):
+        if _is_program_event_entry(s):
             return False
         ref = (getattr(s, "referral", "") or "").strip()
         if ref.endswith("-Newhope") or ref == "Newhope":
@@ -582,9 +582,9 @@ def tracker_special() -> str:
     selected_obj = datetime.strptime(date_iso, "%Y-%m-%d").date()
 
     try:
-        stops = [s for s in data_source.get_stops(date=date_iso) if not _is_christmas_rsvp(s)]
+        stops = [s for s in data_source.get_stops(date=date_iso) if not _is_program_event_entry(s)]
     except TypeError:
-        stops = [s for s in data_source.get_stops(day=selected_obj.strftime("%A")) if not _is_christmas_rsvp(s)]
+        stops = [s for s in data_source.get_stops(day=selected_obj.strftime("%A")) if not _is_program_event_entry(s)]
 
     split_ctx = _partition_two_team_stops(stops)
     return render_template(
@@ -617,7 +617,7 @@ def _build_tracker_status_payload(day: Optional[str], date_iso: Optional[str]) -
         )
     except TypeError:
         stops = data_source.get_stops(day=effective_day)
-    stops = [s for s in stops if not _is_christmas_rsvp(s)]
+    stops = [s for s in stops if not _is_program_event_entry(s)]
     ordered = sorted(stops, key=_sort_key)
     visited_flags = [bool(s.address_visited) if s.address_visited is not None else False for s in ordered]
     try:
@@ -691,10 +691,10 @@ def home() -> str:  # pragma: no cover - landing page
             "cta": "View tracker",
         },
         {
-            "title": "Registration",
-            "description": "Sign up your home for a Christmas Carols visit! Enter your street address, contact number, and prayer requests.",
+            "title": "Dec 19 Program Registration",
+            "description": "Register for the Dec 19 Christmas Program at New Hope Indian Church (1401 S Lake St, Mundelein, IL).",
             "url": url_for("registration"),
-            "cta": "Register your home",
+            "cta": "Register now",
         },
         {
             "title": "Weekly Schedule",
@@ -714,12 +714,39 @@ def home() -> str:  # pragma: no cover - landing page
 
 RSVP_XMAS_PREFIX = "RSVPXMAS"
 _RSVP_XMAS_PATTERN = re.compile(r"^RSVPXMAS(\d+)?$", re.IGNORECASE)
+XMASNH26_PREFIX = "XMASNH26"
+_XMASNH26_PATTERN = re.compile(r"^XMASNH26(?:[-:](\d+))?$", re.IGNORECASE)
 
 
 def _is_christmas_rsvp(stop: CarolsStop) -> bool:
     """Return True if a row represents a Christmas Program RSVP stored in carols_schedule."""
     ref = (getattr(stop, "referral", None) or "").strip()
     return ref.upper().startswith(RSVP_XMAS_PREFIX)
+
+
+def _is_newhope_xmas_program(stop: CarolsStop) -> bool:
+    """Return True if a row represents a Dec 19 New Hope Christmas Program registration (XMASNH26)."""
+    ref = (getattr(stop, "referral", None) or "").strip()
+    return ref.upper().startswith(XMASNH26_PREFIX)
+
+
+def _is_program_event_entry(stop: CarolsStop) -> bool:
+    """Return True if a row belongs to a church Christmas program RSVP/registration tile rather than Carols visits."""
+    return _is_christmas_rsvp(stop) or _is_newhope_xmas_program(stop)
+
+
+def _parse_xmasnh26_headcount(referral: Optional[str]) -> int:
+    """Extract guest count from a tag like 'XMASNH26-4' (defaults to 1; never misreads '26')."""
+    ref = (referral or "").strip()
+    match = _XMASNH26_PATTERN.match(ref)
+    if match and match.group(1):
+        try:
+            count = int(match.group(1))
+            if count >= 1:
+                return count
+        except ValueError:
+            pass
+    return 1
 
 
 def _parse_rsvp_headcount(referral: Optional[str]) -> int:
@@ -754,7 +781,7 @@ def _normalize_phone_digits(phone: Optional[str]) -> str:
 
 def _is_registration_entry(s: CarolsStop) -> bool:
     """Return True if a stop originated from /registration or is not yet assigned a schedule date."""
-    if _is_christmas_rsvp(s):
+    if _is_program_event_entry(s):
         return False
     ref = (s.referral or "").strip()
     ref_lower = ref.lower()
@@ -1433,7 +1460,8 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
     """Build schedule tile blocks for /schedule and /schedule/export."""
     all_stops = data_source.get_stops()
     rsvp_stops = [s for s in all_stops if _is_christmas_rsvp(s)]
-    non_rsvp_stops = [s for s in all_stops if not _is_christmas_rsvp(s)]
+    nh26_stops = [s for s in all_stops if _is_newhope_xmas_program(s)]
+    non_rsvp_stops = [s for s in all_stops if not _is_program_event_entry(s)]
     db_dates = [s.date for s in non_rsvp_stops if s.date]
     dates = _build_planned_dates(extra_iso_dates=db_dates)
     reference_time = _now_local()
@@ -1465,9 +1493,9 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
         day_name = planned_date.strftime("%A")
         iso_date = planned_date.strftime("%Y-%m-%d")
         try:
-            stops = [s for s in data_source.get_stops(date=iso_date) if not _is_christmas_rsvp(s)]
+            stops = [s for s in data_source.get_stops(date=iso_date) if not _is_program_event_entry(s)]
         except TypeError:
-            stops = [s for s in data_source.get_stops(day=day_name) if not _is_christmas_rsvp(s)]
+            stops = [s for s in data_source.get_stops(day=day_name) if not _is_program_event_entry(s)]
         annotated = _annotate_stops(stops, reference_time)
         santa_name = santa_map.get(iso_date) or "TBD"
         schedule_blocks.append(
@@ -1536,6 +1564,45 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
             "rsvp_entries": rsvp_entries,
             "is_rsvp": True,
             "is_unscheduled": True,
+            "form_url": "/christmas-rsvp",
+            "form_cta": "Open RSVP Form ↗",
+            "entry_singular": "RSVP",
+            "entry_plural": "RSVPs",
+            "empty_path": "/christmas-rsvp",
+        }
+    )
+
+    nh26_entries = [
+        {
+            "stop": s,
+            "attendees": _parse_xmasnh26_headcount(s.referral),
+        }
+        for s in sorted(nh26_stops, key=lambda x: (-(x.id or 0), (x.name or "").lower()))
+    ]
+    nh26_total_people = sum(item["attendees"] for item in nh26_entries)
+    schedule_blocks.append(
+        {
+            "id": "xmas-newhope-2026",
+            "display": "Dec 19 · New Hope (XMASNH26)",
+            "full_display": "Dec 19 Christmas Program — New Hope (XMASNH26)",
+            "day": XMASNH26_PREFIX,
+            "date": "xmas-newhope-2026",
+            "city": "New Hope Indian Church",
+            "venue_address": "1401 S Lake St, Mundelein, IL 60060",
+            "guitar": None,
+            "percussion": None,
+            "santa": None,
+            "count": len(nh26_entries),
+            "total_people": nh26_total_people,
+            "stops": [],
+            "rsvp_entries": nh26_entries,
+            "is_rsvp": True,
+            "is_unscheduled": True,
+            "form_url": "/registration",
+            "form_cta": "Open Registration Form ↗",
+            "entry_singular": "Registration",
+            "entry_plural": "Registrations",
+            "empty_path": "/registration",
         }
     )
     return schedule_blocks, using_postgres, season_year, len(unscheduled_stops)
@@ -1582,6 +1649,42 @@ def export_schedule() -> Response:
     """Export schedule tiles with each tile's title followed by its addresses below as CSV."""
     schedule_blocks, _using_postgres, season_year, _unscheduled_count = _build_schedule_blocks()
     date_filter = (request.args.get("date") or "").strip()
+
+    # If a specific event/RSVP tile (e.g., xmas-newhope-2026 or christmas-rsvp) is explicitly requested, export its registrations
+    if date_filter:
+        matching_event = [b for b in schedule_blocks if b.get("is_rsvp") and b.get("date") == date_filter]
+        if matching_event:
+            block = matching_event[0]
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow([block.get("full_display") or block.get("display") or date_filter, "", "", "", "", "", "", ""])
+            writer.writerow(["#", "Name", "Guests", "Phone", "Email", "Invited By", "Prayer Request", "Tag"])
+            entries = block.get("rsvp_entries") or []
+            if not entries:
+                writer.writerow(["", "No registrations yet", "", "", "", "", "", ""])
+            else:
+                for pos, item in enumerate(entries, 1):
+                    stop = item["stop"]
+                    invited_by = ", ".join(stop.family_members) if stop.family_members else ""
+                    writer.writerow(
+                        [
+                            str(pos),
+                            stop.name or "",
+                            str(item.get("attendees") or 1),
+                            (stop.contact_number or "").strip(),
+                            (getattr(stop, "email_id", None) or "").strip(),
+                            invited_by,
+                            (stop.prayer_request or "").strip(),
+                            (stop.referral or "").strip(),
+                        ]
+                    )
+            return Response(
+                buf.getvalue(),
+                mimetype="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": f'attachment; filename="cic_{date_filter}.csv"'
+                },
+            )
 
     export_blocks = [b for b in schedule_blocks if not b.get("is_rsvp")]
     if date_filter:
@@ -1933,13 +2036,124 @@ def api_quick_add():
 
 @app.route("/registration", methods=["GET", "POST"])
 def registration() -> str:
-    """Public Carols home visit registration form.
+    """Public registration page for the Dec 19, 2026 Christmas Program at New Hope Indian Church.
 
-    Collects family name, full home address (street, city, state, zipcode), phone number,
-    optional email, family members, prayer request, and invited-by referral.
-    Automatically assigns the matching 2026 Carols Area Night so /schedule updates immediately,
-    and deduplicates repeated submissions of the same street address idempotently.
+    Persists attendees into carols.carols_schedule using referral='XMASNH26-<N>' (tag prefix XMASNH26)
+    so they display in their own dedicated tile on /schedule without schema changes, and deduplicates
+    repeated submissions by normalized 10-digit phone number.
     """
+    using_postgres = isinstance(data_source, PostgresDataSource)
+    message: Optional[str] = None
+    error: Optional[str] = None
+    form_data: dict[str, str] = {}
+
+    if request.method == "POST":
+        first = (request.form.get("first_name") or "").strip()
+        last = (request.form.get("last_name") or "").strip()
+        email = (request.form.get("email") or "").strip() or None
+        phone = (request.form.get("phone") or "").strip()
+        attendees_raw = (request.form.get("attendees") or "1").strip()
+        invited_by = (request.form.get("invited_by") or "").strip() or None
+        prayer_request = (request.form.get("prayer_request") or "").strip() or None
+        form_data = {
+            "first_name": first,
+            "last_name": last,
+            "email": email or "",
+            "phone": phone,
+            "attendees": attendees_raw or "1",
+            "invited_by": invited_by or "",
+            "prayer_request": prayer_request or "",
+        }
+
+        if not using_postgres:
+            error = "Registration requires DATABASE_URL or PG_DSN to be configured."
+        elif not first:
+            error = "First Name is required."
+        elif not phone:
+            error = "Phone Number is required."
+        else:
+            try:
+                attendees = int(attendees_raw)
+            except ValueError:
+                attendees = 0
+            if attendees < 1 or attendees > 50:
+                error = "Please enter a valid number of people attending (1 to 50)."
+            else:
+                try:
+                    name = f"{first} {last}".strip()
+                    referral_val = f"{XMASNH26_PREFIX}-{attendees}"
+                    phone_digits = _normalize_phone_digits(phone)
+                    family_members = [f"Invited by: {invited_by}"] if invited_by else None
+
+                    existing_reg: Optional[CarolsStop] = None
+                    if phone_digits:
+                        for stop in data_source.get_stops():
+                            if _is_newhope_xmas_program(stop) and _normalize_phone_digits(stop.contact_number) == phone_digits:
+                                existing_reg = stop
+                                break
+
+                    people_label = "person" if attendees == 1 else "people"
+                    if isinstance(existing_reg, CarolsStop) and existing_reg.id is not None:
+                        updates: dict = {
+                            "name": name,
+                            "contact_number": phone,
+                            "referral": referral_val,
+                        }
+                        if email:
+                            updates["email"] = email
+                        if family_members:
+                            updates["family_members"] = family_members
+                        if prayer_request:
+                            updates["prayer_request"] = prayer_request
+                        data_source.update_stop_by_id(existing_reg.id, updates)
+                        event_bus.publish(
+                            "xmasnh26_updated",
+                            {"id": existing_reg.id, "attendees": attendees, "referral": referral_val},
+                        )
+                        message = (
+                            f"Welcome back, {name}! We updated your Dec 19 Christmas Program registration "
+                            f"at New Hope Indian Church to {attendees} {people_label}."
+                        )
+                    else:
+                        new_id = data_source.add_stop(
+                            name=name,
+                            address=None,
+                            family_members=family_members,
+                            contact_number=phone,
+                            email=email,
+                            prayer_request=prayer_request,
+                            zipcode=None,
+                            day=None,
+                            date=None,
+                            scheduled_time=None,
+                            visit_order=None,
+                            address_visited=False,
+                            referral=referral_val,
+                        )
+                        event_bus.publish(
+                            "xmasnh26_created",
+                            {"id": new_id, "attendees": attendees, "referral": referral_val},
+                        )
+                        message = (
+                            f"Thank you, {name}! Your registration for {attendees} {people_label} to the "
+                            f"Dec 19 Christmas Program at New Hope Indian Church is confirmed."
+                        )
+                    form_data = {}
+                except Exception as exc:
+                    error = f"Failed to submit registration: {exc}"
+
+    return render_template(
+        "registration.html",
+        using_postgres=using_postgres,
+        message=message,
+        error=error,
+        form_data=form_data,
+    )
+
+
+@app.route("/registration-carols", methods=["GET", "POST"])
+def registration_carols_backup() -> str:
+    """Backup of the Carols home visit registration form (preserved for future Carols seasons)."""
     using_postgres = isinstance(data_source, PostgresDataSource)
     message: Optional[str] = None
     error: Optional[str] = None
@@ -2075,7 +2289,7 @@ def registration() -> str:
                 except Exception as exc:
                     error = f"Failed to submit registration: {exc}"
     return render_template(
-        "registration.html",
+        "registration_carols_backup.html",
         using_postgres=using_postgres,
         message=message,
         error=error,

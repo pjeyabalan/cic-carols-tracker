@@ -529,8 +529,8 @@
               <span class="area-name">{{ block.city }}</span>
               {% endif %}
               {% if block.is_rsvp %}
-              <small class="house-count rsvp-pill-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}">
-                {{ block.count }} {{ 'RSVP' if block.count == 1 else 'RSVPs' }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
+              <small class="house-count rsvp-pill-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}">
+                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
               </small>
               {% else %}
               <small class="house-count">{{ block.count }} {{ 'house' if block.count == 1 else 'houses' }}</small>
@@ -563,7 +563,7 @@
       </div>
       <div class="schedule-panel">
         {% for block in schedule_blocks %}
-        <div class="date-panel" id="panel-{{ block.id }}">
+        <div class="date-panel" id="panel-{{ block.id }}"{% if block.is_rsvp %} data-is-rsvp="true"{% endif %}>
           <div class="panel-header">
             <h2>
               {{ block.full_display or block.display }}
@@ -595,8 +595,9 @@
               </div>
               {% endif %}
               {% if block.is_rsvp %}
-              <span class="pill rsvp-header-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}">
-                {{ block.count }} {{ 'RSVP' if block.count == 1 else 'RSVPs' }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
+              <a href="{{ url_for('export_schedule', date=block.date, format='csv') }}" class="reorder-btn btn-secondary" style="text-decoration:none; font-size:0.78rem; padding:0.22rem 0.65rem;" title="Export this list as CSV">⬇ Export CSV</a>
+              <span class="pill rsvp-header-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}">
+                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
               </span>
               {% else %}
               <a href="{{ url_for('export_schedule', date=block.date, format='csv') }}" class="reorder-btn btn-secondary" style="text-decoration:none; font-size:0.78rem; padding:0.22rem 0.65rem;" title="Export this tile's title and addresses as CSV">⬇ Export Day</a>
@@ -607,7 +608,7 @@
           {% if block.is_rsvp %}
           <div class="rsvp-meta-bar">
             <span>📍 {{ block.city }} · {{ block.venue_address }}</span>
-            <a href="{{ url_for('christmas_rsvp') }}" class="rsvp-link-btn" target="_blank" rel="noopener">Open RSVP Form ↗</a>
+            <a href="{{ block.form_url or url_for('christmas_rsvp') }}" class="rsvp-link-btn" target="_blank" rel="noopener">{{ block.form_cta or 'Open RSVP Form ↗' }}</a>
           </div>
           <div class="card-grid" data-date="{{ block.date }}">
             {% for item in block.rsvp_entries %}
@@ -652,6 +653,16 @@
               {% elif item.stop.email_id %}
               <p style="margin:0.2rem 0 0; color:#334155; font-size:0.9rem;">Email: <strong>{{ item.stop.email_id }}</strong></p>
               {% endif %}
+              {% if item.stop.family_members and item.stop.family_members|length > 0 %}
+              <p style="margin:0.15rem 0 0; color:#334155; font-size:0.86rem;">
+                {{ item.stop.family_members | join(', ') }}
+              </p>
+              {% endif %}
+              {% if item.stop.prayer_request %}
+              <p style="margin:0.15rem 0 0; color:#334155; font-size:0.86rem;">
+                Prayer: <em>{{ item.stop.prayer_request }}</em>
+              </p>
+              {% endif %}
               {% if item.stop.referral %}
               <p style="margin:0.15rem 0 0; color:#475569; font-size:0.82rem;">
                 Tag: <strong>{{ item.stop.referral }}</strong>
@@ -661,7 +672,7 @@
             {% endfor %}
           </div>
           {% if not block.rsvp_entries %}
-          <p class="placeholder" data-empty="{{ block.date }}">No RSVPs submitted yet. Share <a href="{{ url_for('christmas_rsvp') }}" style="color:#b91c1c; font-weight:700;">/christmas-rsvp</a> to collect RSVPs!</p>
+          <p class="placeholder" data-empty="{{ block.date }}">No {{ (block.entry_plural or 'RSVPs') | lower }} submitted yet. Share <a href="{{ block.form_url or url_for('christmas_rsvp') }}" style="color:#b91c1c; font-weight:700;">{{ block.empty_path or '/christmas-rsvp' }}</a> to collect {{ (block.entry_plural or 'RSVPs') | lower }}!</p>
           {% endif %}
           {% else %}
           {% if using_postgres and not block.is_unscheduled %}
@@ -1322,8 +1333,8 @@
             const panel = btn.closest('.date-panel');
             const date = panel ? panel.id.replace('panel-', '') : null;
             if (!id || !card) return;
-            const isRsvp = date === 'christmas-rsvp';
-            if (!confirm(isRsvp ? 'Delete this RSVP? This cannot be undone.' : 'Delete this address? This cannot be undone.')) return;
+            const isRsvp = panel ? panel.getAttribute('data-is-rsvp') === 'true' : (date === 'christmas-rsvp' || date === 'xmas-newhope-2026');
+            if (!confirm(isRsvp ? 'Delete this entry? This cannot be undone.' : 'Delete this address? This cannot be undone.')) return;
             try {
               const resp = await fetch(`/api/stops/${id}/delete`, { method: 'POST' });
               const data = await resp.json();
@@ -1338,9 +1349,11 @@
                       if (!el) return;
                       const nextRsvps = Math.max(0, (parseInt(el.getAttribute('data-rsvp-count') || '0', 10) || 0) - 1);
                       const nextPeople = Math.max(0, (parseInt(el.getAttribute('data-people-count') || '0', 10) || 0) - removedGuests);
+                      const singular = el.getAttribute('data-singular') || 'RSVP';
+                      const plural = el.getAttribute('data-plural') || 'RSVPs';
                       el.setAttribute('data-rsvp-count', String(nextRsvps));
                       el.setAttribute('data-people-count', String(nextPeople));
-                      el.textContent = `${nextRsvps} ${nextRsvps === 1 ? 'RSVP' : 'RSVPs'} · ${nextPeople} ${nextPeople === 1 ? 'guest' : 'guests'}`;
+                      el.textContent = `${nextRsvps} ${nextRsvps === 1 ? singular : plural} · ${nextPeople} ${nextPeople === 1 ? 'guest' : 'guests'}`;
                     };
                     updateRsvpEl(document.querySelector(`.date-pill[data-target="${date}"] .rsvp-pill-summary`));
                     updateRsvpEl(document.querySelector(`#panel-${date} .rsvp-header-summary`));
