@@ -126,7 +126,7 @@
       form {
         display: flex;
         flex-direction: column;
-        gap: 1.75rem;
+        gap: 1.85rem;
       }
       .field-group {
         display: flex;
@@ -163,9 +163,7 @@
       }
       input[type="text"],
       input[type="email"],
-      input[type="tel"],
-      input[type="number"],
-      textarea {
+      input[type="tel"] {
         width: 100%;
         padding: 0.92rem 1.35rem;
         border-radius: 999px;
@@ -180,18 +178,10 @@
         -webkit-backdrop-filter: blur(4px);
         transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
       }
-      textarea {
-        border-radius: 1.35rem;
-        min-height: 92px;
-        resize: vertical;
-        padding: 0.95rem 1.35rem;
-      }
-      input::placeholder,
-      textarea::placeholder {
+      input::placeholder {
         color: rgba(255, 240, 240, 0.74);
       }
-      input:focus,
-      textarea:focus {
+      input:focus {
         background: rgba(255, 255, 255, 0.44);
         border-color: rgba(255, 255, 255, 0.85);
         box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
@@ -209,44 +199,103 @@
         color: rgba(255, 245, 245, 0.92);
         padding-left: 0.35rem;
       }
-      .attendees-row {
-        max-width: 340px;
+      /* Smart lookup auto-populate panel */
+      .lookup-panel {
+        display: none;
+        margin-top: 0.35rem;
+        background: rgba(255, 255, 255, 0.97);
+        color: #0f172a;
+        border-radius: 1.15rem;
+        padding: 0.75rem 0.85rem;
+        border: 2px solid #fde68a;
+        box-shadow: 0 18px 40px rgba(60, 0, 0, 0.32);
+      }
+      .lookup-header {
         display: flex;
         align-items: center;
-        gap: 0.55rem;
-      }
-      .attendees-row input[type="number"] {
-        flex: 1;
-        min-width: 0;
-        appearance: textfield;
-        -moz-appearance: textfield;
-      }
-      .attendees-row input[type="number"]::-webkit-outer-spin-button,
-      .attendees-row input[type="number"]::-webkit-inner-spin-button {
-        -webkit-appearance: none;
-        margin: 0;
-      }
-      .stepper-btn {
-        width: 44px;
-        height: 44px;
-        flex: 0 0 44px;
-        border-radius: 999px;
-        border: 1.5px solid rgba(255, 255, 255, 0.35);
-        background: rgba(0, 0, 0, 0.22);
-        color: #ffffff;
-        font-size: 1.25rem;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        font-size: 0.84rem;
         font-weight: 700;
+        color: #991b1b;
+      }
+      .lookup-close {
+        border: none;
+        background: transparent;
+        color: #64748b;
+        font-size: 1rem;
+        font-weight: 800;
         cursor: pointer;
-        display: inline-flex;
+        padding: 0.1rem 0.4rem;
+        border-radius: 999px;
+      }
+      .lookup-close:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .lookup-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+      }
+      .lookup-item {
+        width: 100%;
+        text-align: left;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        border-radius: 0.85rem;
+        padding: 0.6rem 0.85rem;
+        cursor: pointer;
+        display: flex;
         align-items: center;
-        justify-content: center;
-        transition: background 0.15s ease, transform 0.1s ease;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-family: inherit;
+        transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
       }
-      .stepper-btn:hover {
-        background: rgba(0, 0, 0, 0.38);
+      .lookup-item:hover {
+        background: #fef2f2;
+        border-color: #ef4444;
+        transform: translateY(-1px);
       }
-      .stepper-btn:active {
-        transform: scale(0.95);
+      .lookup-main {
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 0;
+      }
+      .lookup-name {
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .lookup-meta {
+        font-size: 0.82rem;
+        color: #475569;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .lookup-fill-pill {
+        flex-shrink: 0;
+        padding: 0.28rem 0.72rem;
+        border-radius: 999px;
+        background: #15803d;
+        color: #ffffff;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+      .autofill-status {
+        display: none;
+        margin-top: 0.35rem;
+        padding: 0.55rem 0.9rem;
+        border-radius: 0.85rem;
+        background: rgba(236, 253, 245, 0.96);
+        color: #065f46;
+        border: 1.5px solid #34d399;
+        font-size: 0.88rem;
+        font-weight: 600;
       }
       #email-suggestions {
         display: none;
@@ -336,6 +385,15 @@
               <label for="last_name" class="sub-label">Last Name</label>
             </div>
           </div>
+
+          <div id="lookup-panel" class="lookup-panel" role="region" aria-live="polite" aria-label="Matching existing registrations">
+            <div class="lookup-header">
+              <span>✨ Already in our system? Tap to auto-fill:</span>
+              <button type="button" id="lookup-close" class="lookup-close" aria-label="Dismiss suggestions">✕</button>
+            </div>
+            <div id="lookup-list" class="lookup-list"></div>
+          </div>
+          <div id="autofill-status" class="autofill-status" role="status"></div>
         </div>
 
         <div class="two-col">
@@ -368,46 +426,6 @@
           </div>
         </div>
 
-        <div class="two-col">
-          <div class="field-group">
-            <label for="attendees" class="field-label">How many people attending including you? <span class="req" aria-hidden="true">*</span></label>
-            <div class="attendees-row">
-              <input
-                id="attendees"
-                name="attendees"
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="50"
-                value="{{ form_data.attendees if form_data and form_data.attendees else '1' }}"
-                required
-              />
-              <button type="button" class="stepper-btn" id="dec-attendees" aria-label="Decrease guest count">−</button>
-              <button type="button" class="stepper-btn" id="inc-attendees" aria-label="Increase guest count">+</button>
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label for="invited_by" class="field-label">Invited By</label>
-            <input
-              id="invited_by"
-              name="invited_by"
-              type="text"
-              placeholder="Optional — friend or church member"
-              value="{{ form_data.invited_by if form_data else '' }}"
-            />
-          </div>
-        </div>
-
-        <div class="field-group">
-          <label for="prayer_request" class="field-label">Prayer Request</label>
-          <textarea
-            id="prayer_request"
-            name="prayer_request"
-            placeholder="Optional — share how our church can pray for you and your family"
-          >{{ form_data.prayer_request if form_data else '' }}</textarea>
-        </div>
-
         <div class="submit-row">
           <button type="submit">Register</button>
         </div>
@@ -415,21 +433,123 @@
     </main>
 
     <script>
-      // Attendee stepper controls
+      // Auto-populate existing person details after typing 4+ characters in Name
       (function(){
-        const input = document.getElementById('attendees');
-        const dec = document.getElementById('dec-attendees');
-        const inc = document.getElementById('inc-attendees');
-        if (!input || !dec || !inc) return;
-        const clamp = (n) => Math.max(1, Math.min(50, n));
-        dec.addEventListener('click', () => {
-          const cur = parseInt(input.value, 10) || 1;
-          input.value = String(clamp(cur - 1));
-        });
-        inc.addEventListener('click', () => {
-          const cur = parseInt(input.value, 10) || 1;
-          input.value = String(clamp(cur + 1));
-        });
+        const firstEl = document.getElementById('first_name');
+        const lastEl = document.getElementById('last_name');
+        const phoneEl = document.getElementById('phone');
+        const emailEl = document.getElementById('email');
+        const panel = document.getElementById('lookup-panel');
+        const listEl = document.getElementById('lookup-list');
+        const closeBtn = document.getElementById('lookup-close');
+        const statusEl = document.getElementById('autofill-status');
+        if (!firstEl || !panel || !listEl) return;
+
+        let debounceTimer = null;
+        let lastQuery = '';
+        let dismissedForQuery = '';
+
+        function hidePanel() {
+          panel.style.display = 'none';
+          listEl.innerHTML = '';
+        }
+
+        function escapeHtml(str) {
+          return String(str || '').replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+          }[c]));
+        }
+
+        function renderMatches(matches) {
+          if (!matches || !matches.length) {
+            hidePanel();
+            return;
+          }
+          listEl.innerHTML = '';
+          matches.forEach(item => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lookup-item';
+            const metaParts = [];
+            if (item.phone) metaParts.push(item.phone);
+            if (item.email) metaParts.push(item.email);
+            if (item.source) metaParts.push(item.source);
+            btn.innerHTML = `
+              <span class="lookup-main">
+                <span class="lookup-name">${escapeHtml(item.name)}</span>
+                <span class="lookup-meta">${escapeHtml(metaParts.join(' · ') || 'Tap to fill name')}</span>
+              </span>
+              <span class="lookup-fill-pill">Auto-fill</span>
+            `;
+            btn.addEventListener('click', () => {
+              firstEl.value = item.first_name || item.name || '';
+              if (lastEl) lastEl.value = item.last_name || '';
+              if (phoneEl && item.phone) {
+                phoneEl.value = item.phone;
+                phoneEl.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+              if (emailEl && item.email) {
+                emailEl.value = item.email;
+              }
+              dismissedForQuery = currentQuery();
+              hidePanel();
+              if (statusEl) {
+                statusEl.textContent = `✓ Auto-filled details for ${item.name} — please review and tap Register.`;
+                statusEl.style.display = 'block';
+              }
+            });
+            listEl.appendChild(btn);
+          });
+          panel.style.display = 'block';
+        }
+
+        function currentQuery() {
+          const f = (firstEl.value || '').trim();
+          const l = (lastEl ? lastEl.value : '').trim();
+          return l ? `${f} ${l}`.trim() : f;
+        }
+
+        async function runLookup() {
+          const q = currentQuery();
+          if (q.length < 4) {
+            lastQuery = '';
+            hidePanel();
+            return;
+          }
+          if (q === dismissedForQuery) return;
+          if (q === lastQuery) return;
+          lastQuery = q;
+          try {
+            const resp = await fetch(`/api/registration/lookup?q=${encodeURIComponent(q)}`);
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (currentQuery() !== q) return;
+            renderMatches(data.matches || []);
+          } catch (e) {
+            // Silently ignore transient network issues while typing
+          }
+        }
+
+        function onNameInput() {
+          if (statusEl) statusEl.style.display = 'none';
+          clearTimeout(debounceTimer);
+          const q = currentQuery();
+          if (q.length < 4) {
+            lastQuery = '';
+            hidePanel();
+            return;
+          }
+          debounceTimer = setTimeout(runLookup, 220);
+        }
+
+        firstEl.addEventListener('input', onNameInput);
+        if (lastEl) lastEl.addEventListener('input', onNameInput);
+        if (closeBtn) {
+          closeBtn.addEventListener('click', () => {
+            dismissedForQuery = currentQuery();
+            hidePanel();
+          });
+        }
       })();
     </script>
     <script>

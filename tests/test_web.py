@@ -873,7 +873,7 @@ def test_api_split_teams_supports_shared_start_end_and_team_ab(monkeypatch) -> N
     assert {calls[i]["referral"] for i in (1, 2, 3, 4)} == {"TEAM A", "TEAM B"}
 
 
-def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_tile(monkeypatch) -> None:
+def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup(monkeypatch) -> None:
     monkeypatch.setenv("CAROLS_YEAR", "2026")
     assert web_mod._parse_xmasnh26_headcount("XMASNH26") == 1
     assert web_mod._parse_xmasnh26_headcount("XMASNH26-4") == 4
@@ -886,8 +886,11 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_til
     assert b"New Hope Indian Church" in get_resp.data
     assert b"1401 S Lake St, Mundelein, IL 60060" in get_resp.data
     assert b'id="snow-canvas"' in get_resp.data
-    assert b'name="attendees"' in get_resp.data
-    assert b'name="invited_by"' in get_resp.data
+    assert b'id="lookup-panel"' in get_resp.data
+    # Removed unnecessary fields
+    assert b'name="attendees"' not in get_resp.data
+    assert b'name="invited_by"' not in get_resp.data
+    assert b'name="prayer_request"' not in get_resp.data
 
     fake_pg = MagicMock(spec=PostgresDataSource)
     fake_pg.get_stops.return_value = []
@@ -901,9 +904,6 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_til
             "last_name": "Mathew",
             "phone": "(847) 555-4455",
             "email": "samuel@example.com",
-            "attendees": "3",
-            "invited_by": "Bro. Pandi",
-            "prayer_request": "Family blessings",
         },
     )
     assert post_resp.status_code == 200
@@ -911,52 +911,83 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_til
     fake_pg.add_stop.assert_called_once_with(
         name="Samuel Mathew",
         address=None,
-        family_members=["Invited by: Bro. Pandi"],
+        family_members=None,
         contact_number="(847) 555-4455",
         email="samuel@example.com",
-        prayer_request="Family blessings",
+        prayer_request=None,
         zipcode=None,
         day=None,
         date=None,
         scheduled_time=None,
         visit_order=None,
         address_visited=False,
-        referral="XMASNH26-3",
+        referral="XMASNH26",
     )
 
     # Deduplication by phone updates existing XMASNH26 registration instead of duplicating
     nh_entry = CarolsStop(
         id=301,
         name="Samuel Mathew",
-        family_members=["Invited by: Bro. Pandi"],
+        family_members=[],
         address="",
         contact_number="(847) 555-4455",
         email_id="samuel@example.com",
-        prayer_request="Family blessings",
-        referral="XMASNH26-3",
+        prayer_request=None,
+        referral="XMASNH26",
+    )
+    rsvp_entry = CarolsStop(
+        id=302,
+        name="Samantha Thomas",
+        family_members=[],
+        address="",
+        contact_number="(847) 555-9900",
+        email_id="samantha@example.com",
+        referral="RSVPXMAS3",
     )
     fake_pg.add_stop.reset_mock()
-    fake_pg.get_stops.return_value = [nh_entry]
+    fake_pg.get_stops.return_value = [nh_entry, rsvp_entry]
     upd_resp = client.post(
         "/registration",
         data={
             "first_name": "Samuel",
             "last_name": "Mathew",
             "phone": "847-555-4455",
-            "attendees": "5",
+            "email": "samuel.new@example.com",
         },
     )
     assert upd_resp.status_code == 200
-    assert b"updated your Dec 19 Christmas Program registration" in upd_resp.data
+    assert b"has been updated" in upd_resp.data
     fake_pg.add_stop.assert_not_called()
     fake_pg.update_stop_by_id.assert_called_once_with(
         301,
         {
             "name": "Samuel Mathew",
             "contact_number": "847-555-4455",
-            "referral": "XMASNH26-5",
+            "referral": "XMASNH26",
+            "email": "samuel.new@example.com",
         },
     )
+
+    # Smart name lookup API: requires >= 4 chars, returns matching existing people to auto-fill
+    short_lookup = client.get("/api/registration/lookup?q=Sam")
+    assert short_lookup.status_code == 200
+    assert short_lookup.get_json()["matches"] == []
+
+    lookup_resp = client.get("/api/registration/lookup?q=Samu")
+    assert lookup_resp.status_code == 200
+    matches = lookup_resp.get_json()["matches"]
+    assert len(matches) == 1
+    assert matches[0]["first_name"] == "Samuel"
+    assert matches[0]["last_name"] == "Mathew"
+    assert matches[0]["phone"] == "(847) 555-4455"
+    assert matches[0]["email"] == "samuel@example.com"
+
+    rsvp_lookup = client.get("/api/registration/lookup?q=Sama")
+    assert rsvp_lookup.status_code == 200
+    rsvp_matches = rsvp_lookup.get_json()["matches"]
+    assert len(rsvp_matches) == 1
+    assert rsvp_matches[0]["name"] == "Samantha Thomas"
+    assert rsvp_matches[0]["source"] == "Christmas RSVP"
 
     # Schedule shows dedicated Dec 19 · New Hope (XMASNH26) tile & excludes from Carols /registrations
     fake_pg.get_stops.side_effect = lambda date=None, **kw: ([nh_entry] if date is None else [])
@@ -965,10 +996,8 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_til
     assert b"Dec 19 \xc2\xb7 New Hope (XMASNH26)" in sched_resp.data
     assert b"xmas-newhope-2026" in sched_resp.data
     assert b"Samuel Mathew" in sched_resp.data
-    assert b"XMASNH26-3" in sched_resp.data
+    assert b"XMASNH26" in sched_resp.data
     assert b"1 Registration" in sched_resp.data
-    assert b"3 guests" in sched_resp.data
-    assert b"Invited by: Bro. Pandi" in sched_resp.data
 
     reg_list = client.get("/registrations")
     assert reg_list.status_code == 200
@@ -979,8 +1008,7 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_renders_schedule_til
     assert "text/csv" in csv_resp.content_type
     csv_text = csv_resp.data.decode("utf-8")
     assert "Samuel Mathew" in csv_text
-    assert "XMASNH26-3" in csv_text
-    assert "Invited by: Bro. Pandi" in csv_text
+    assert "XMASNH26" in csv_text
 
 
 

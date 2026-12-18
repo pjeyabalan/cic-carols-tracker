@@ -1603,6 +1603,7 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
             "entry_singular": "Registration",
             "entry_plural": "Registrations",
             "empty_path": "/registration",
+            "hide_guests": True,
         }
     )
     return schedule_blocks, using_postgres, season_year, len(unscheduled_stops)
@@ -2034,11 +2035,74 @@ def api_quick_add():
         return jsonify({"ok": False, "error": f"Failed to add: {exc}"}), 500
 
 
+def _split_person_name(full_name: str) -> tuple[str, str]:
+    """Split a stored name into (first_name, last_name) for form auto-populate."""
+    cleaned = re.sub(r"\s+", " ", (full_name or "").strip())
+    if not cleaned:
+        return "", ""
+    parts = cleaned.split(" ", 1)
+    if len(parts) == 1:
+        return parts[0], ""
+    return parts[0], parts[1].strip()
+
+
+@app.route("/api/registration/lookup")
+def api_registration_lookup():
+    """Search existing people in the system once at least 4 characters are typed so check-in can auto-fill."""
+    q = re.sub(r"\s+", " ", (request.args.get("q") or "").strip())
+    if len(q) < 4:
+        return jsonify({"matches": []})
+
+    q_lower = q.lower()
+    stops = data_source.get_stops()
+
+    # Score & deduplicate matches: prefer records that already have phone & email and start with query
+    best_by_key: dict[tuple[str, str], tuple[int, dict]] = {}
+    for s in stops:
+        name = (s.name or "").strip()
+        if not name or q_lower not in name.lower():
+            continue
+        phone = (s.contact_number or "").strip()
+        email = (getattr(s, "email_id", None) or "").strip()
+        phone_digits = _normalize_phone_digits(phone)
+        dedupe_key = (name.lower(), phone_digits)
+
+        if _is_newhope_xmas_program(s):
+            source = "Dec 19 Registered"
+            src_rank = 3
+        elif _is_christmas_rsvp(s):
+            source = "Christmas RSVP"
+            src_rank = 2
+        else:
+            source = "Church List"
+            src_rank = 1
+
+        starts_bonus = 10 if name.lower().startswith(q_lower) else 0
+        contact_score = (4 if phone_digits else 0) + (2 if email else 0)
+        score = starts_bonus + contact_score + src_rank
+
+        first_name, last_name = _split_person_name(name)
+        candidate = {
+            "name": name,
+            "first_name": first_name,
+            "last_name": last_name,
+            "phone": phone,
+            "email": email,
+            "source": source,
+        }
+        prev = best_by_key.get(dedupe_key)
+        if prev is None or score > prev[0]:
+            best_by_key[dedupe_key] = (score, candidate)
+
+    ranked = sorted(best_by_key.values(), key=lambda item: (-item[0], item[1]["name"].lower()))
+    return jsonify({"matches": [item[1] for item in ranked[:6]]})
+
+
 @app.route("/registration", methods=["GET", "POST"])
 def registration() -> str:
     """Public registration page for the Dec 19, 2026 Christmas Program at New Hope Indian Church.
 
-    Persists attendees into carols.carols_schedule using referral='XMASNH26-<N>' (tag prefix XMASNH26)
+    Persists attendees into carols.carols_schedule using referral='XMASNH26'
     so they display in their own dedicated tile on /schedule without schema changes, and deduplicates
     repeated submissions by normalized 10-digit phone number.
     """
@@ -2052,17 +2116,11 @@ def registration() -> str:
         last = (request.form.get("last_name") or "").strip()
         email = (request.form.get("email") or "").strip() or None
         phone = (request.form.get("phone") or "").strip()
-        attendees_raw = (request.form.get("attendees") or "1").strip()
-        invited_by = (request.form.get("invited_by") or "").strip() or None
-        prayer_request = (request.form.get("prayer_request") or "").strip() or None
         form_data = {
             "first_name": first,
             "last_name": last,
             "email": email or "",
             "phone": phone,
-            "attendees": attendees_raw or "1",
-            "invited_by": invited_by or "",
-            "prayer_request": prayer_request or "",
         }
 
         if not using_postgres:
@@ -2073,74 +2131,61 @@ def registration() -> str:
             error = "Phone Number is required."
         else:
             try:
-                attendees = int(attendees_raw)
-            except ValueError:
-                attendees = 0
-            if attendees < 1 or attendees > 50:
-                error = "Please enter a valid number of people attending (1 to 50)."
-            else:
-                try:
-                    name = f"{first} {last}".strip()
-                    referral_val = f"{XMASNH26_PREFIX}-{attendees}"
-                    phone_digits = _normalize_phone_digits(phone)
-                    family_members = [f"Invited by: {invited_by}"] if invited_by else None
+                name = f"{first} {last}".strip()
+                referral_val = XMASNH26_PREFIX
+                phone_digits = _normalize_phone_digits(phone)
 
-                    existing_reg: Optional[CarolsStop] = None
-                    if phone_digits:
-                        for stop in data_source.get_stops():
-                            if _is_newhope_xmas_program(stop) and _normalize_phone_digits(stop.contact_number) == phone_digits:
-                                existing_reg = stop
-                                break
+                existing_reg: Optional[CarolsStop] = None
+                if phone_digits:
+                    for stop in data_source.get_stops():
+                        if _is_newhope_xmas_program(stop) and _normalize_phone_digits(stop.contact_number) == phone_digits:
+                            existing_reg = stop
+                            break
 
-                    people_label = "person" if attendees == 1 else "people"
-                    if isinstance(existing_reg, CarolsStop) and existing_reg.id is not None:
-                        updates: dict = {
-                            "name": name,
-                            "contact_number": phone,
-                            "referral": referral_val,
-                        }
-                        if email:
-                            updates["email"] = email
-                        if family_members:
-                            updates["family_members"] = family_members
-                        if prayer_request:
-                            updates["prayer_request"] = prayer_request
-                        data_source.update_stop_by_id(existing_reg.id, updates)
-                        event_bus.publish(
-                            "xmasnh26_updated",
-                            {"id": existing_reg.id, "attendees": attendees, "referral": referral_val},
-                        )
-                        message = (
-                            f"Welcome back, {name}! We updated your Dec 19 Christmas Program registration "
-                            f"at New Hope Indian Church to {attendees} {people_label}."
-                        )
-                    else:
-                        new_id = data_source.add_stop(
-                            name=name,
-                            address=None,
-                            family_members=family_members,
-                            contact_number=phone,
-                            email=email,
-                            prayer_request=prayer_request,
-                            zipcode=None,
-                            day=None,
-                            date=None,
-                            scheduled_time=None,
-                            visit_order=None,
-                            address_visited=False,
-                            referral=referral_val,
-                        )
-                        event_bus.publish(
-                            "xmasnh26_created",
-                            {"id": new_id, "attendees": attendees, "referral": referral_val},
-                        )
-                        message = (
-                            f"Thank you, {name}! Your registration for {attendees} {people_label} to the "
-                            f"Dec 19 Christmas Program at New Hope Indian Church is confirmed."
-                        )
-                    form_data = {}
-                except Exception as exc:
-                    error = f"Failed to submit registration: {exc}"
+                if isinstance(existing_reg, CarolsStop) and existing_reg.id is not None:
+                    updates: dict = {
+                        "name": name,
+                        "contact_number": phone,
+                        "referral": referral_val,
+                    }
+                    if email:
+                        updates["email"] = email
+                    data_source.update_stop_by_id(existing_reg.id, updates)
+                    event_bus.publish(
+                        "xmasnh26_updated",
+                        {"id": existing_reg.id, "referral": referral_val},
+                    )
+                    message = (
+                        f"Welcome back, {name}! Your Dec 19 Christmas Program registration "
+                        f"at New Hope Indian Church has been updated."
+                    )
+                else:
+                    new_id = data_source.add_stop(
+                        name=name,
+                        address=None,
+                        family_members=None,
+                        contact_number=phone,
+                        email=email,
+                        prayer_request=None,
+                        zipcode=None,
+                        day=None,
+                        date=None,
+                        scheduled_time=None,
+                        visit_order=None,
+                        address_visited=False,
+                        referral=referral_val,
+                    )
+                    event_bus.publish(
+                        "xmasnh26_created",
+                        {"id": new_id, "referral": referral_val},
+                    )
+                    message = (
+                        f"Thank you, {name}! Your registration for the "
+                        f"Dec 19 Christmas Program at New Hope Indian Church is confirmed."
+                    )
+                form_data = {}
+            except Exception as exc:
+                error = f"Failed to submit registration: {exc}"
 
     return render_template(
         "registration.html",

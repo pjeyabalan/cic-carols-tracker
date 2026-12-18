@@ -529,8 +529,8 @@
               <span class="area-name">{{ block.city }}</span>
               {% endif %}
               {% if block.is_rsvp %}
-              <small class="house-count rsvp-pill-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}">
-                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
+              <small class="house-count rsvp-pill-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}" data-hide-guests="{{ 'true' if block.hide_guests else 'false' }}">
+                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }}{% if not block.hide_guests %} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}{% endif %}
               </small>
               {% else %}
               <small class="house-count">{{ block.count }} {{ 'house' if block.count == 1 else 'houses' }}</small>
@@ -596,8 +596,8 @@
               {% endif %}
               {% if block.is_rsvp %}
               <a href="{{ url_for('export_schedule', date=block.date, format='csv') }}" class="reorder-btn btn-secondary" style="text-decoration:none; font-size:0.78rem; padding:0.22rem 0.65rem;" title="Export this list as CSV">⬇ Export CSV</a>
-              <span class="pill rsvp-header-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}">
-                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}
+              <span class="pill rsvp-header-summary" data-rsvp-count="{{ block.count }}" data-people-count="{{ block.total_people or 0 }}" data-singular="{{ block.entry_singular or 'RSVP' }}" data-plural="{{ block.entry_plural or 'RSVPs' }}" data-hide-guests="{{ 'true' if block.hide_guests else 'false' }}">
+                {{ block.count }} {{ (block.entry_singular or 'RSVP') if block.count == 1 else (block.entry_plural or 'RSVPs') }}{% if not block.hide_guests %} · {{ block.total_people or 0 }} {{ 'guest' if (block.total_people or 0) == 1 else 'guests' }}{% endif %}
               </span>
               {% else %}
               <a href="{{ url_for('export_schedule', date=block.date, format='csv') }}" class="reorder-btn btn-secondary" style="text-decoration:none; font-size:0.78rem; padding:0.22rem 0.65rem;" title="Export this tile's title and addresses as CSV">⬇ Export Day</a>
@@ -624,7 +624,9 @@
               </div>
               {% endif %}
               <p class="house-name">{{ item.stop.name }}</p>
+              {% if not block.hide_guests %}
               <span class="rsvp-guest-badge">🎄 {{ item.attendees }} {{ 'person' if item.attendees == 1 else 'people' }} attending</span>
+              {% endif %}
               {% if item.stop.contact_number %}
               <p style="margin:0.25rem 0 0; font-weight:600; color:#0b0b1a;">
                 Phone: <a href="tel:{{ item.stop.contact_number }}" style="text-decoration:underline;">{{ item.stop.contact_number }}</a>
@@ -1351,9 +1353,12 @@
                       const nextPeople = Math.max(0, (parseInt(el.getAttribute('data-people-count') || '0', 10) || 0) - removedGuests);
                       const singular = el.getAttribute('data-singular') || 'RSVP';
                       const plural = el.getAttribute('data-plural') || 'RSVPs';
+                      const hideGuests = el.getAttribute('data-hide-guests') === 'true';
                       el.setAttribute('data-rsvp-count', String(nextRsvps));
                       el.setAttribute('data-people-count', String(nextPeople));
-                      el.textContent = `${nextRsvps} ${nextRsvps === 1 ? singular : plural} · ${nextPeople} ${nextPeople === 1 ? 'guest' : 'guests'}`;
+                      el.textContent = hideGuests
+                        ? `${nextRsvps} ${nextRsvps === 1 ? singular : plural}`
+                        : `${nextRsvps} ${nextRsvps === 1 ? singular : plural} · ${nextPeople} ${nextPeople === 1 ? 'guest' : 'guests'}`;
                     };
                     updateRsvpEl(document.querySelector(`.date-pill[data-target="${date}"] .rsvp-pill-summary`));
                     updateRsvpEl(document.querySelector(`#panel-${date} .rsvp-header-summary`));
