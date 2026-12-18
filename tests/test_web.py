@@ -882,7 +882,7 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
     get_resp = client.get("/registration")
     assert get_resp.status_code == 200
     assert b"Dec 19, 2026" in get_resp.data
-    assert b"Christmas Program Registration" in get_resp.data
+    assert b"Christmas Celebration" in get_resp.data
     assert b"New Hope Indian Church" in get_resp.data
     assert b"1401 S Lake St, Mundelein, IL 60060" in get_resp.data
     assert b'id="snow-canvas"' in get_resp.data
@@ -907,7 +907,7 @@ def test_dec19_newhope_registration_form_saves_xmasnh26_and_supports_name_lookup
         },
     )
     assert post_resp.status_code == 200
-    assert b"Dec 19 Christmas Program at New Hope Indian Church is confirmed" in post_resp.data
+    assert b"Dec 19 Christmas Celebration at New Hope Indian Church is confirmed" in post_resp.data
     fake_pg.add_stop.assert_called_once_with(
         name="Samuel Mathew",
         address=None,

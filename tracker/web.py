@@ -691,8 +691,8 @@ def home() -> str:  # pragma: no cover - landing page
             "cta": "View tracker",
         },
         {
-            "title": "Dec 19 Program Registration",
-            "description": "Register for the Dec 19 Christmas Program at New Hope Indian Church (1401 S Lake St, Mundelein, IL).",
+            "title": "Dec 19 Christmas Celebration",
+            "description": "Register for the Dec 19 Christmas Celebration at New Hope Indian Church (1401 S Lake St, Mundelein, IL).",
             "url": url_for("registration"),
             "cta": "Register now",
         },
@@ -1584,7 +1584,7 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
         {
             "id": "xmas-newhope-2026",
             "display": "Dec 19 · New Hope (XMASNH26)",
-            "full_display": "Dec 19 Christmas Program — New Hope (XMASNH26)",
+            "full_display": "Dec 19 Christmas Celebration — New Hope (XMASNH26)",
             "day": XMASNH26_PREFIX,
             "date": "xmas-newhope-2026",
             "city": "New Hope Indian Church",
@@ -2181,7 +2181,7 @@ def registration() -> str:
                         {"id": existing_reg.id, "referral": referral_val},
                     )
                     message = (
-                        f"Welcome back, {name}! Your Dec 19 Christmas Program registration "
+                        f"Welcome back, {name}! Your Dec 19 Christmas Celebration registration "
                         f"at New Hope Indian Church has been updated."
                     )
                 else:
@@ -2206,7 +2206,7 @@ def registration() -> str:
                     )
                     message = (
                         f"Thank you, {name}! Your registration for the "
-                        f"Dec 19 Christmas Program at New Hope Indian Church is confirmed."
+                        f"Dec 19 Christmas Celebration at New Hope Indian Church is confirmed."
                     )
                 form_data = {}
             except Exception as exc:
