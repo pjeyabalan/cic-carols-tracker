@@ -961,7 +961,7 @@ CAROLS_2026_AREA_MAP: dict[str, str] = {
     "2026-12-15": "Palatine",
     "2026-12-21": "Hoffman Estates",
     "2026-12-22": "Schaumburg",
-    "2026-12-23": "Spill Over",
+    "2026-12-23": "Hawthorn Woods",
 }
 
 # Geographic centers (lat, lon) of each 2026 Carols Area for nearest-area fallback matching
@@ -1258,7 +1258,7 @@ def _resolve_buffalo_grove_date() -> str:
 
 
 def _resolve_mundelein_date() -> str:
-    """Place Mundelein / Hawthorn Woods / Vernon Hills homes on Sun Dec 6 (10) or Spill Over (Wed Dec 23)."""
+    """Place Mundelein / Hawthorn Woods / Vernon Hills homes on Sun Dec 6 (10) or Hawthorn Woods (Wed Dec 23)."""
     try:
         if len(data_source.get_stops(date="2026-12-06")) < 10:
             return "2026-12-06"
@@ -1268,7 +1268,7 @@ def _resolve_mundelein_date() -> str:
 
 
 def _resolve_waukegan_date() -> str:
-    """Place Vertical Church (Waukegan / Gurnee) homes on Sat Dec 12 or Spill Over (Wed Dec 23)."""
+    """Place Vertical Church (Waukegan / Gurnee) homes on Sat Dec 12 or Hawthorn Woods (Wed Dec 23)."""
     try:
         if len(data_source.get_stops(date="2026-12-12")) < 15:
             return "2026-12-12"

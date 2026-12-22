@@ -159,7 +159,7 @@ def test_schedule_displays_2026_areas_and_house_counts(monkeypatch) -> None:
         b"Hoffman Estates",
         b"Palatine",
         b"Schaumburg",
-        b"Spill Over",
+        b"Hawthorn Woods",
     ]:
         assert area in resp.data
     assert b"1 house" in resp.data
