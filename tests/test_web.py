@@ -715,7 +715,7 @@ def test_schedule_export_csv_only(monkeypatch) -> None:
     assert default_resp.status_code == 200
     assert "text/csv" in default_resp.content_type
     default_body = default_resp.data.decode("utf-8")
-    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in default_body
+    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: Siva, Praveen" in default_body
     assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in default_body
     assert default_body.index("Tuesday, Dec 15 · Palatine") < default_body.index("3205 Trillium Cir, Rolling Meadows, IL 60008")
     assert "RSVP Guest" not in default_body
@@ -725,7 +725,7 @@ def test_schedule_export_csv_only(monkeypatch) -> None:
     assert csv_resp.status_code == 200
     assert "text/csv" in csv_resp.content_type
     csv_body = csv_resp.data.decode("utf-8")
-    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: TBD" in csv_body
+    assert "Tuesday, Dec 15 · Palatine (1 house) · Santa: Siva, Praveen" in csv_body
     assert "3205 Trillium Cir, Rolling Meadows, IL 60008" in csv_body
     assert "Schaumburg" not in csv_body
 

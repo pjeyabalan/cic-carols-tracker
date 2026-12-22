@@ -1487,6 +1487,9 @@ def _build_schedule_blocks() -> tuple[list[dict], bool, int, int]:
         "2026-12-08": "Pandi",
         "2026-12-09": "Praveen",
         "2026-12-12": "Pandi",
+        "2026-12-15": "Siva, Praveen",
+        "2026-12-21": "Siva",
+        "2026-12-22": "Pandi",
     }
     schedule_blocks = []
     for planned_date in dates:
